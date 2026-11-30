@@ -1,0 +1,74 @@
+/* 광선은 캐릭터와 모든 이름보다 낮은 레이어에 둡니다. */
+.light-trail-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  --trail-length: clamp(55px, 16vmin, 155px);
+  --trail-thickness: clamp(1px, .22vmin, 2.5px);
+  --trail-distance: 85vmax;
+}
+
+.light-trail {
+  position: absolute;
+  left: var(--trail-left);
+  top: var(--trail-top);
+  width: 0;
+  height: 0;
+  opacity: 0;
+  animation: distant-light-flight var(--trail-duration) linear var(--trail-delay) infinite;
+  will-change: transform, opacity;
+}
+
+.light-trail-ink,
+.light-trail-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  height: var(--trail-length);
+  border-radius: 999px;
+  transform: translateX(-50%);
+  /* 위쪽 머리가 밝고, 뒤쪽 잔상이 천천히 사라집니다. */
+  background: linear-gradient(
+    180deg,
+    var(--trail-core-color) 0%,
+    var(--trail-color) 12%,
+    var(--trail-color) 38%,
+    transparent 100%
+  );
+}
+
+.light-trail-ink {
+  width: var(--trail-thickness);
+  filter: blur(var(--trail-blur));
+}
+
+.light-trail-glow {
+  width: calc(var(--trail-thickness) * 4);
+  filter: blur(4px);
+  opacity: .55;
+}
+
+@keyframes distant-light-flight {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--trail-rotation)) translateY(var(--trail-distance));
+  }
+  18% { opacity: var(--trail-opacity); }
+  78% { opacity: var(--trail-opacity); }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--trail-rotation)) translateY(calc(-1 * var(--trail-distance)));
+  }
+}
+
+/* 작은 화면에서는 광선도 멀리 있는 것처럼 가늘게 유지합니다. */
+@supports (width: 1cqw) {
+  .light-trail-layer {
+    --trail-length: clamp(55px, 16cqmin, 155px);
+    --trail-thickness: clamp(1px, .22cqmin, 2.5px);
+    --trail-distance: 85cqmax;
+  }
+}

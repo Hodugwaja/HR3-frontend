@@ -1,0 +1,230 @@
+/* 참가자 소개 전용 CSS. 화면 크기와 타임라인을 레이어별로 분리합니다. */
+.roster-screen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+.roster-card {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--roster-bg);
+  --name-size: clamp(34px, 11vw, 230px);
+  --label-size: clamp(13px, 2vw, 44px);
+  --surname-distance: -6vw;
+  --given-distance: 6vw;
+  --roster-motion: calc(var(--roster-travel) + var(--roster-exit));
+}
+
+/* 이름 그룹의 이동은 부모에서, 밝아지는 효과는 자식에서 처리합니다. */
+.roster-surname,
+.roster-given-name {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: 90%;
+  color: var(--roster-ink);
+  line-height: .93;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.roster-surname {
+  z-index: 2;
+  color: var(--roster-surname, var(--roster-ink));
+  top: 40%;
+  left: 11%;
+  animation: surname-drift var(--roster-motion) linear both;
+}
+
+.roster-given-name {
+  z-index: 4;
+  color: var(--roster-given-name, var(--roster-ink));
+  top: 61%;
+  right: 10%;
+  align-items: flex-end;
+  animation: given-drift var(--roster-motion) linear both;
+}
+
+.roster-surname strong,
+.roster-given-name strong {
+  font-size: var(--name-size);
+  font-weight: 950;
+  letter-spacing: -.065em;
+}
+
+.roster-number,
+.roster-given-name span {
+  font-size: var(--label-size);
+  font-weight: 450;
+  margin-bottom: .35em;
+  letter-spacing: .02em;
+}
+
+.roster-number {
+  font-variant-numeric: tabular-nums;
+  color: var(--roster-number, var(--roster-ink));
+  text-shadow: 0 0 14px currentColor;
+  animation: roster-reveal var(--roster-count) ease-out both;
+}
+
+.roster-given-name span {
+  color: var(--roster-label, var(--roster-ink));
+}
+
+.roster-name-ink {
+  animation: name-reveal var(--roster-intro) ease-out both;
+}
+
+.roster-portrait {
+  position: absolute;
+  z-index: 3;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 40%;
+  height: 78%;
+  object-fit: contain;
+  object-position: center bottom;
+  animation: portrait-reveal var(--roster-intro) ease-out both;
+}
+
+.roster-caption {
+  position: absolute;
+  z-index: 5;
+  inset: auto 0 0;
+  min-height: 12%;
+  display: grid;
+  place-items: center;
+  padding: 1.5% 4% max(2%, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, var(--roster-footer) 90%);
+  color: var(--roster-footer-text);
+  font-size: clamp(16px, 2.6vw, 52px);
+  font-size: clamp(16px, 2.6cqw, 52px);
+  font-weight: 900;
+  letter-spacing: .26em;
+  text-align: center;
+  animation: roster-reveal var(--roster-intro) ease-out both;
+}
+
+@keyframes portrait-reveal {
+  0% { opacity: 0; filter: brightness(2.3) drop-shadow(0 0 25px #fff); }
+  40% { opacity: 1; filter: brightness(1.4) drop-shadow(0 0 18px var(--roster-line)); }
+  100% { opacity: 1; filter: brightness(1); }
+}
+
+@keyframes name-reveal {
+  0% { opacity: 0; filter: brightness(2.5); text-shadow: 0 0 24px #fff; }
+  45% { opacity: 1; filter: brightness(1.5); text-shadow: 0 0 15px currentColor; }
+  100% { opacity: 1; filter: brightness(1); text-shadow: none; }
+}
+
+@keyframes roster-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes surname-drift {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--surname-distance)); }
+}
+
+@keyframes given-drift {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--given-distance)); }
+}
+
+@keyframes roster-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@supports (width: 1cqw) {
+  .roster-card {
+    --name-size: clamp(34px, 11cqw, 230px);
+    --label-size: clamp(13px, 2cqw, 44px);
+    --surname-distance: -6cqw;
+    --given-distance: 6cqw;
+  }
+}
+
+/* 세로형: 원본 시안처럼 인물과 글자는 화면 중하단에 배치합니다.
+   미디어 쿼리는 구형 웹뷰의 대체 규칙입니다. */
+@media (orientation: portrait) {
+  .roster-card {
+    --name-size: clamp(30px, 17vw, 165px);
+    --label-size: clamp(13px, 3.4vw, 32px);
+  }
+  .roster-surname { top: 46%; left: 10%; }
+  .roster-given-name { top: 56%; right: 7%; }
+  .roster-portrait { width: 60%; height: 43%; bottom: 21%; }
+  .roster-caption { bottom: 21%; left: 7%; right: 0; min-height: 8%; font-size: clamp(15px, 4vw, 34px); }
+}
+
+/* 전체화면이 아니어도 실제 POS 영역의 가로/세로 비율을 기준으로 배치합니다. */
+@container (orientation: portrait) {
+  .roster-card {
+    --name-size: clamp(30px, 17cqw, 165px);
+    --label-size: clamp(13px, 3.4cqw, 32px);
+  }
+  .roster-surname { top: 46%; left: 10%; }
+  .roster-given-name { top: 56%; right: 7%; }
+  .roster-portrait { width: 60%; height: 43%; bottom: 21%; }
+  .roster-caption { bottom: 21%; left: 7%; right: 0; min-height: 8%; font-size: clamp(15px, 4cqw, 34px); }
+}
+
+/* 999는 영상용 전광판입니다. 일반 UI의 모션 감소 설정과 독립적으로 재생합니다. */
+
+/* 기수 인트로: 한 번 밝아지면서 확대된 뒤 로스터로 전환합니다. */
+.number-intro {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  animation: number-intro-exit var(--number-intro) linear both;
+}
+
+.number-intro-ink {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  color: var(--roster-number);
+  font-weight: 950;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.065em;
+  line-height: .95;
+  font-size: clamp(84px, 27vmin, 420px);
+  animation: number-flash var(--number-intro) ease-in-out both;
+}
+
+.number-unit {
+  font-size: .24em;
+  margin-left: .17em;
+  letter-spacing: 0;
+}
+
+@keyframes number-intro-exit {
+  0%, 100% { opacity: 0; }
+  12%, 70% { opacity: 1; }
+}
+
+@keyframes number-flash {
+  0% { transform: scale(.88); text-shadow: 0 0 12px currentColor; }
+  46% { transform: scale(1); text-shadow: 0 0 20px currentColor; }
+  70% { transform: scale(1.04); color: var(--roster-number-flash); text-shadow: 0 0 28px var(--roster-number), 0 0 8px var(--roster-number-flash); }
+  100% { transform: scale(1.2); color: var(--roster-number-flash); text-shadow: 0 0 40px var(--roster-number); }
+}
+
+/* 로스터 장면은 React가 기수 인트로 이후에 마운트합니다.
+   모든 등장/이동 효과는 마운트와 동시에 시작하고 퇴장만 지연합니다. */
+.roster-scene {
+  position: absolute;
+  inset: 0;
+  animation: roster-fade-out var(--roster-exit) ease-in var(--roster-travel) both;
+}

@@ -1,0 +1,324 @@
+/* 999 전용 스타일: 일반 재고/주문 화면에는 적용되지 않습니다. */
+/* 일반 화면의 데스크톱 grid보다 높은 우선순위로 전체화면을 고정합니다. */
+.shell.kiosk-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #000;
+  overscroll-behavior: contain;
+  touch-action: manipulation;
+}
+
+.shell.kiosk-shell > .content {
+  position: relative;
+  flex: 1 1 0;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+.pos-screen {
+  position: relative;
+  min-height: 100%;
+  color: #f5f6fc;
+  background: #080b12;
+  container-type: size;
+  width: 100%;
+  height: max(560px, 75vh);
+  overflow: auto;
+  border-radius: 14px;
+}
+
+.shell.kiosk-shell .pos-screen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 0;
+}
+
+.pos-empty {
+  display: grid;
+  height: 100%;
+  min-height: 240px;
+  place-content: center;
+  text-align: center;
+  padding: 24px;
+}
+
+.pos-empty p {
+  color: #a2a8bc;
+  letter-spacing: .08em;
+}
+
+/* 계산 화면: 큰 숫자, 터치 버튼, 좁은 화면에서 1열로 전환합니다. */
+.pos-checkout {
+  min-height: 100%;
+  max-width: 1500px;
+  margin: auto;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  display: grid;
+  align-content: center;
+  gap: 24px;
+}
+
+.pos-checkout-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pos-checkout-heading h1 {
+  font-size: clamp(28px, 5cqw, 56px);
+  margin: 0;
+}
+
+.pos-kicker {
+  color: #8b9eff;
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: .15em;
+}
+
+.pos-step {
+  padding: 10px 14px;
+  border: 1px solid #353e57;
+  border-radius: 30px;
+  color: #aeb9e3;
+  white-space: nowrap;
+}
+
+.pos-checkout-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+.pos-panel {
+  min-width: 0;
+  padding: clamp(18px, 3cqw, 40px);
+  background: #141a28;
+  border: 1px solid #30384b;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pos-panel h2 {
+  margin: 0;
+  font-size: clamp(24px, 3cqw, 38px);
+}
+
+.pos-order-id {
+  color: #9aa5bd;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.pos-items {
+  display: grid;
+  gap: 0;
+}
+
+.pos-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid #30384b;
+}
+
+.pos-item div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pos-item span {
+  color: #a4afc6;
+  font-size: 14px;
+}
+
+.pos-item > strong {
+  white-space: nowrap;
+}
+
+.pos-total {
+  margin-top: auto;
+  padding-top: 20px;
+  display: grid;
+  gap: 8px;
+}
+
+.pos-total span {
+  color: #a4afc6;
+}
+
+.pos-total strong {
+  font-size: clamp(32px, 5cqw, 64px);
+  color: #b6c5ff;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.pos-review-panel {
+  justify-content: center;
+}
+
+.pos-review-panel button {
+  margin-top: 28px;
+}
+
+.pos-transfer-details, .pos-cash-details {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  text-align: center;
+}
+
+.pos-qr {
+  width: min(100%, 230px);
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: #fff;
+  padding: 12px;
+  border-radius: 10px;
+}
+
+.pos-qr-empty {
+  display: grid;
+  place-content: center;
+  color: #48536b;
+  background: #e9edf7;
+}
+
+.pos-bank-details {
+  display: grid;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+
+.pos-bank-details strong {
+  font-size: clamp(20px, 2.5cqw, 34px);
+}
+
+.pos-bank-details span, .pos-transfer-details p, .pos-cash-details p, .pos-review-panel p {
+  color: #a4afc6;
+}
+
+.pos-cash-details {
+  min-height: 200px;
+  align-content: center;
+}
+
+.pos-cash-icon {
+  display: grid;
+  place-content: center;
+  width: 84px;
+  height: 84px;
+  border: 1px solid #667bc2;
+  border-radius: 50%;
+  color: #b6c5ff;
+  font-size: 42px;
+}
+
+.pos-cash-details strong {
+  font-size: clamp(30px, 4cqw, 52px);
+}
+
+.pos-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.pos-primary, .pos-secondary {
+  min-height: 58px;
+  font-size: clamp(16px, 1.6cqw, 22px);
+  border-radius: 12px;
+  width: 100%;
+}
+
+.pos-primary {
+  background: #8099ff;
+  color: #0c1225;
+}
+
+.pos-secondary {
+  background: #252e43;
+  color: #dce4ff;
+  border: 1px solid #43506c;
+}
+
+.pos-error, .roster-warning, .pos-fullscreen-notice {
+  position: absolute;
+  z-index: 10;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  padding: 10px 15px;
+  border-radius: 8px;
+  background: #6c2534;
+  color: #fff;
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.roster-warning {
+  top: auto;
+  bottom: 12px;
+}
+
+.pos-fullscreen-notice {
+  top: auto;
+  bottom: 12px;
+  left: auto;
+  right: 12px;
+  background: #252e43cc;
+  font-size: 11px;
+}
+
+
+@container (max-width: 740px) {
+  .pos-checkout-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pos-checkout {
+    align-content: start;
+    gap: 14px;
+    padding: 18px;
+  }
+
+}
+
+.pos-demo-label {
+  color: #f9cf83;
+  font-size: 12px;
+}
+
+.pos-fullscreen-notice {
+  animation: pos-notice-exit .5s 4s forwards;
+}
+
+@keyframes pos-notice-exit {
+  to { opacity: 0; }
+}
