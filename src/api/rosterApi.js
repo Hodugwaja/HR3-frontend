@@ -8,10 +8,10 @@ export async function fetchRoster({
   fetcher = fetch,
 } = {}) {
   if (useMock) {
-    return request('/pos/roster');
+    return request('/staff/read');
   }
 
-  const response = await fetcher(`${baseUrl}/pos/roster`, {
+  const response = await fetcher(`${baseUrl}/staff/read`, {
     method: 'GET',
     credentials: 'include',
     headers: { Accept: 'application/json' },
