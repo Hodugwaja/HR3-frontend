@@ -1,6 +1,7 @@
+import { ORDERS_CONFRIM, normalizeOrder } from '../domain/orderConfirmation.js';
+
 // POS 화면에서 사용하는 시간과 상태를 한 곳에서 관리합니다.
 export const POS_MODE = Object.freeze({ IDLE: 0, CHECKOUT: 1 });
-export const POS_STAGE = Object.freeze({ REVIEW: 'REVIEW', PAYMENT: 'PAYMENT' });
 export const PAYMENT_METHOD = Object.freeze({ TRANSFER: 'TRANSFER', CASH: 'CASH' });
 export const STATUS_INTERVAL_MS = 3000;
 // 큰 기수 소개가 끝난 후 로스터 등장과 이동을 동시에 진행합니다.
@@ -27,18 +28,20 @@ export function portraitUrl(path) {
   return `${import.meta.env?.BASE_URL || '/'}images/${parts.map(encodeURIComponent).join('/')}`;
 }
 
-export function nextPaymentMethod(method) {
-  return method === PAYMENT_METHOD.CASH ? PAYMENT_METHOD.TRANSFER : PAYMENT_METHOD.CASH;
+export function nextPaymentMethod(ordersPurchaseType) {
+  return ordersPurchaseType === PAYMENT_METHOD.CASH ? PAYMENT_METHOD.TRANSFER : PAYMENT_METHOD.CASH;
 }
 
 export function validateStatus(status) {
   if (status?.mode === POS_MODE.IDLE) return { mode: POS_MODE.IDLE, order: null };
-  const order = status?.order;
-  if (status?.mode !== POS_MODE.CHECKOUT || !order?.id ||
-      !Object.values(POS_STAGE).includes(order.stage) ||
-      !Object.values(PAYMENT_METHOD).includes(order.method) ||
-      !Array.isArray(order.items) || !Number.isFinite(order.total)) {
+  const order = normalizeOrder(status?.order);
+  if (status?.mode !== POS_MODE.CHECKOUT || !Number.isInteger(order?.ordersNumber) || order.ordersNumber < 1 ||
+      ![ORDERS_CONFRIM.REQUESTED, ORDERS_CONFRIM.CONFIRMED].includes(order.ordersConfrim) ||
+      !Object.values(PAYMENT_METHOD).includes(order.ordersPurchaseType) ||
+      typeof order.ordersRemittance !== 'boolean' || order.ordersRemittance ||
+      !Array.isArray(order.ordersContents) || !Number.isFinite(order.ordersCost) ||
+      order.ordersContents.some(content => !Array.isArray(content.ordersContentItems))) {
     throw new Error('서버의 POS 상태 응답 형식을 확인해주세요.');
   }
-  return status;
+  return { ...status, order };
 }

@@ -8,16 +8,21 @@ import Inventory from './pages/Inventory';
 import Participants from './pages/Participants';
 import Staff from './pages/Staff';
 import Order from './pages/Order';
+import OrderHistory from './pages/OrderHistory';
 import PosScreen from './pos/PosScreen';
 import useKioskMode from './pos/useKioskMode';
+import useFontSettings from './settings/useFontSettings.js';
+import FontSettings from './pages/FontSettings.jsx';
 
 export default function App() {
   const [account, setAccount] = useState(undefined);
   const [page, setPage] = useState('inventory');
   const [order, setOrder] = useState(null);
+  const [completed, setCompleted] = useState(false);
   const [error, setError] = useState('');
   const role = getRole(account);
   const kiosk = useKioskMode();
+  const fontPreferences = useFontSettings();
 
   // 세션이 없더라도 공개 화면을 사용할 수 있습니다.
   useEffect(() => {
@@ -53,6 +58,7 @@ export default function App() {
       return;
     }
     setError('');
+    if (nextPage === 'order') setCompleted(false);
     setPage(nextPage);
   }
 
@@ -65,6 +71,7 @@ export default function App() {
       await api.logout();
       if (role === ROLE.POS) void kiosk.exitKiosk();
       setAccount(null);
+      setCompleted(false);
       setPage('inventory');
       setError('');
     } catch (error) {
@@ -77,12 +84,14 @@ export default function App() {
 
   function renderPage() {
     switch (currentPage) {
-      case 'inventory': return <Inventory key={role} canEdit={canEditInventory(role)} />;
+      case 'inventory': return <Inventory key={role} canEdit={role === ROLE.USER && canEditInventory(role)} />;
       case 'participants': return <Participants key={role} canEdit={canEditParticipants(role)} />;
-      case 'order': return <Order order={order} setOrder={setOrder} />;
+      case 'order': return <Order order={order} setOrder={setOrder} completed={completed} setCompleted={setCompleted} />;
+      case 'history': return <OrderHistory />;
       case 'staff': return <Staff />;
       case 'display': return <PosScreen fullscreenNotice={kiosk.fullscreenNotice} />;
       case 'password': return <Password />;
+      case 'fonts': return <FontSettings preferences={fontPreferences} />;
       case 'login': return <Login onLogin={handleLogin} />;
       default: return null;
     }

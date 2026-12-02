@@ -1,7 +1,13 @@
 /* 모바일 우선: 스마트폰 및 좁은 웹뷰에서도 가로 스크롤 없이 사용 */
 
 :root {
-  font-family: system-ui,-apple-system,'Noto Sans KR',sans-serif;
+  --font-default: system-ui, -apple-system, 'Noto Sans KR', sans-serif;
+  --font-roster-number: var(--font-default);
+  --font-roster-surname: var(--font-default);
+  --font-roster-given-name: var(--font-default);
+  --font-roster-label: var(--font-default);
+  --font-roster-booth: var(--font-default);
+  font-family: var(--font-default);
   color: #202b3c;
   background: #f3f5f8;
   font-synthesis: none;

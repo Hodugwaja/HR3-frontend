@@ -1,64 +1,56 @@
 import React, { useState } from 'react';
-import { api } from '../api/client';
+import { api, saveProductStock, fetchCatalog } from '../api/client';
 import { useLoad } from '../hooks/useLoad';
-import { Notice, Money } from '../components/common';
+import { Notice } from '../components/common';
+import { groupProducts, stockPercent, stockFields, validateStock } from '../domain/catalog.js';
 
-// 수정 기능은 권한이 있는 계정에서만 렌더링합니다.
-function StockEditor({ product, onSave }) {
-  const [stock, setStock] = useState(String(product.stock));
-  const [isSaving, setIsSaving] = useState(false);
+const format = value => Number(value).toLocaleString('ko-KR');
 
-  async function handleSubmit(event) {
-    event.preventDefault();
-    setIsSaving(true);
-    try {
-      await onSave(product.id, Number(stock));
-    } finally {
-      setIsSaving(false);
-    }
+function StockEditor({ group, onClose, onSaved }) {
+  const [rows, setRows] = useState(() => group.items.map(item => ({ ...item, productItemMaxCount: item.productItemMaxCount ?? '' })));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  function change(index, key, value) {
+    setRows(previous => previous.map((row, i) => i === index ? { ...row, [key]: value } : row));
   }
-
-  return (
-    <form className="inline" onSubmit={handleSubmit}>
-      <input aria-label={`${product.name} 재고`} type="number" min="0" step="1" required
-        value={stock} onChange={event => setStock(event.target.value)} />
-      <button disabled={isSaving}>저장</button>
-    </form>
-  );
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const values = validateStock(rows);
+      await saveProductStock(group.productNumber, rows.map((row, i) => ({ productItemNumber: row.productItemNumber, ...values[i] })));
+      await onSaved();
+      onClose();
+    } catch (error) {
+      setError(`${error.message} 이미 반영된 옵션이 있을 수 있으니 재시도 전 확인하세요.`);
+    } finally { setBusy(false); }
+  }
+  return <form onSubmit={submit}>
+    <div className="page-heading"><h1>{group.productName} 재고 수정</h1><div className="heading-actions"><button type="button" className="text-button" onClick={onClose} disabled={busy}>취소</button><button disabled={busy}>수정</button></div></div>
+    <Notice error={error} />
+    <div className="stock-edit-table">
+      <div className="stock-edit-row stock-edit-header"><strong>물품</strong>{stockFields.map(([key, label]) => <strong key={key}>{label}</strong>)}</div>
+      {rows.map((row, index) => <div className="stock-edit-row" key={row.productItemNumber}><h2>{row.productItemName}</h2>{stockFields.map(([key, label]) => <label key={key}><span>{label}</span><input type="number" min="0" step="1" required={key !== 'productItemMaxCount'} placeholder={key === 'productItemMaxCount' ? '무제한' : undefined} aria-label={`${row.productItemName} ${label}`} value={row[key]} disabled={busy} onChange={event => change(index, key, event.target.value)} /></label>)}</div>)}
+    </div>
+  </form>;
 }
 
+function InventoryGroup({ group, canEdit, onEdit }) {
+  return <section className="inventory-group">
+    <div className="page-heading"><div className="product-heading"><h1>{group.productName}</h1>{canEdit && <button className="text-button" onClick={onEdit}>재고 수정</button>}</div><strong className="starting-price">{format(Math.min(...group.items.map(item => item.productItemCost)))}~</strong></div>
+    <div className="inventory-options">{group.items.map(item => <article className={`inventory-option ${item.productItemLeft <= 0 ? 'sold-out' : ''}`} key={item.productItemNumber}>
+      <div className="option-heading"><h2>{item.productItemName}</h2><strong>{format(item.productItemCost)}</strong></div>
+      <div className="stock-track" role="meter" aria-label="남은 재고 비율" aria-valuemin={0} aria-valuemax={100} aria-valuenow={stockPercent(item)}><span style={{ width: `${stockPercent(item)}%` }} /></div>
+      <p>{item.productItemCount}개 중 {item.productItemLeft}개 남음 (인당 최대 구매 수 : {item.productItemMaxCount > 0 ? `${item.productItemMaxCount}개` : '무제한'})</p>
+    </article>)}</div>
+  </section>;
+}
 export default function Inventory({ canEdit = false }) {
-  const { data: products, setData: setProducts, error, setError } = useLoad(api.products);
-
-  async function saveStock(productId, stock) {
-    if (!canEdit) return;
-    try {
-      const updatedProduct = await api.stock(productId, stock);
-      setProducts(previous => previous.map(product => product.id === productId ? updatedProduct : product));
-      setError('');
-    } catch (error) {
-      setError(error.message);
-    }
-  }
-
-  return (
-    <>
-      <h1>재고 현황</h1>
-      <p className="muted">{canEdit ? '상품별 재고를 확인하고 수정합니다.' : '상품별 남은 수량을 확인합니다.'}</p>
-      <Notice error={error} />
-      <section className="panel">
-        {!products && !error && <p>불러오는 중…</p>}
-        {products?.length === 0 && <p>등록된 상품이 없습니다.</p>}
-        {products?.map(product => (
-          <article className="item" key={product.id}>
-            <div>
-              <strong>{product.name}</strong>
-              <p className="muted"><Money value={product.price} /> · 재고 {product.stock}개</p>
-            </div>
-            {canEdit && <StockEditor product={product} onSave={saveStock} />}
-          </article>
-        ))}
-      </section>
-    </>
-  );
+  const { data, setData, error } = useLoad(fetchCatalog);
+  const [editing, setEditing] = useState(null);
+  const groups = groupProducts(data ?? []);
+  if (editing && canEdit) return <StockEditor group={editing} onClose={() => setEditing(null)} onSaved={async () => setData(await fetchCatalog())} />;
+  return <><Notice error={error} />{!data && !error && <p>불러오는 중…</p>}{data?.length === 0 && <p>등록된 상품이 없습니다.</p>}{groups.map(group => <InventoryGroup key={group.productNumber} group={group} canEdit={canEdit} onEdit={() => setEditing(group)} />)}</>;
 }

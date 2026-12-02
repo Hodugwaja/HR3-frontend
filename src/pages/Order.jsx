@@ -1,157 +1,118 @@
-import React, { useEffect, useState } from 'react';
-import { api } from '../api/client';
+import React, { useEffect, useRef, useState } from 'react';
+import { api, replaceWholeOrder, fetchCatalog } from '../api/client';
 import { useLoad } from '../hooks/useLoad';
 import { Notice, Money } from '../components/common';
-import Payment from './Payment';
+import { ORDERS_CONFRIM, readOrdersConfrim, getOrderQuantities, getEditableProducts } from '../domain/orderConfirmation.js';
+import { buildOrdersContents, getProductItemLimit, getRemainingProductLimit } from '../domain/orders.js';
+import { groupProducts } from '../domain/catalog.js';
 
-function ProductCard({ product, quantity, disabled, onChange }) {
-  return (
-    <article className="panel">
-      <span className="tag">재고 {product.stock}개</span>
-      <h2>{product.name}</h2>
-      <strong><Money value={product.price} /></strong>
-      <div className="quantity">
-        <button className="secondary" aria-label={`${product.name} 수량 감소`} disabled={disabled || quantity === 0} onClick={() => onChange(quantity - 1)}>−</button>
-        <span>{quantity}</span>
-        <button className="secondary" aria-label={`${product.name} 수량 증가`} disabled={disabled || quantity >= product.stock} onClick={() => onChange(quantity + 1)}>+</button>
-      </div>
-    </article>
-  );
+function OrderPicker({ groups, selectedNumber, setSelectedNumber, quantities, products, selected, changeQuantity, total, order, waiting, busy, clear, submit }) {
+  const group = groups.find(row => row.productNumber === selectedNumber) ?? groups[0];
+  const locked = waiting || busy;
+  return <>
+    <div className="page-heading"><h1>계산 내역 추가{order ? ` (${order.ordersNumber})` : ''}</h1>{!waiting && <button className="text-button danger-text" disabled={busy} onClick={clear}>내용 비우기</button>}</div>
+    {waiting && <p className="order-state" role="status">손님 확인 대기 중 · 3초마다 확인합니다.</p>}
+    <div className="hr-order-grid">
+      <div className="order-products" aria-label="제품 선택">{groups.map(row => <button key={row.productNumber} className={group?.productNumber === row.productNumber ? 'active-product' : ''} onClick={() => setSelectedNumber(row.productNumber)}>{row.productName}</button>)}</div>
+      <div className="order-options">{group?.items.map(item => {
+        const quantity = quantities[item.productItemNumber] ?? 0;
+        const unavailable = item.productItemLeft <= 0 || getProductItemLimit(item) <= 0 || getRemainingProductLimit(item, products, quantities) <= 0;
+        return <div className="order-option" key={item.productItemNumber}><h2>{item.productName}({item.productItemName})</h2><span className={!quantity && unavailable ? 'danger-text' : ''}>{item.productItemLeft}개 남음 (최대 {item.productItemMaxCount > 0 ? `${item.productItemMaxCount}개` : '무제한'})</span>{quantity ? <b>선택됨</b> : unavailable ? <b className="danger-text">선택불가</b> : <button disabled={locked} onClick={() => changeQuantity(item, 1)}>선택</button>}</div>;
+      })}</div>
+      <aside className="order-cart"><div className="cart-scroll">{selected.map(item => {
+        const quantity = quantities[item.productItemNumber];
+        return <div className="cart-row" key={item.productItemNumber}><b>{item.productName}({item.productItemName})</b><button className="text-button" disabled={locked} aria-label={`${item.productItemName} 감소`} onClick={() => changeQuantity(item, quantity - 1)}>−</button><span>{quantity}</span><button className="text-button" disabled={locked || quantity >= getProductItemLimit(item) || getRemainingProductLimit(item, products, quantities) <= 0} aria-label={`${item.productItemName} 증가`} onClick={() => changeQuantity(item, quantity + 1)}>+</button></div>;
+      })}</div><div className="cart-total"><strong>총 금액</strong><div className="amount"><Money value={total} /></div><button disabled={locked || !selected.length} onClick={submit}>{waiting ? '결제 요청 중…' : '결제 요청'}</button></div></aside>
+    </div>
+  </>;
 }
 
-export default function Order({ order, setOrder }) {
-  const { data: products, setData: setProducts, error, setError } = useLoad(api.products);
+export default function Order({ order, setOrder, completed, setCompleted }) {
+  const { data: products, setData: setProducts, error, setError } = useLoad(fetchCatalog);
   const [quantities, setQuantities] = useState({});
-  const [isBusy, setIsBusy] = useState(false);
-  const [isComplete, setIsComplete] = useState(false);
-
-  // 999에서 결제 수단을 바꾸거나 완료하면 일반 주문 화면에도 반영합니다.
-  const orderId = order?.id;
+  const [selectedNumber, setSelectedNumber] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const orderState = order?.ordersConfrim;
+  const ordersNumber = order?.ordersNumber;
+  useEffect(() => { if (order) setQuantities(getOrderQuantities(order)); }, [ordersNumber, orderState]);
+  // 결제 상태 조회 중에는 직원의 변경 요청과 경쟁하지 않습니다.
   useEffect(() => {
-    if (!orderId || isBusy) return;
+    if (!ordersNumber || busy) return;
     let active = true;
-    let isPolling = false;
-    async function syncOrder() {
-      if (isPolling) return;
-      isPolling = true;
+    let polling = false;
+    async function sync() {
+      if (polling || busyRef.current) return;
+      polling = true;
       try {
-        const latest = await api.orderDetails(orderId);
-        if (!active) return;
-        if (latest.status === 'COMPLETED' || latest.status === 'CANCELLED') {
-          setOrder(null);
-          setQuantities({});
-          setIsComplete(latest.status === 'COMPLETED');
-          // 주문 종료로 effect가 해제되기 전에 새 재고를 반영합니다.
-          void api.products().then(setProducts).catch(() => {});
-        } else {
-          setOrder(current => current?.id === orderId ? latest : current);
+        const latest = await api.orderDetails(ordersNumber);
+        if (!active || busyRef.current) return;
+        readOrdersConfrim(latest);
+        if (latest.ordersRemittance === true || latest.ordersRemittance === 1) {
+          setCompleted(true); setOrder(null); setQuantities({});
+        } else if (latest.ordersStatus === 'CANCELLED') {
+          setOrder(null); setQuantities({});
+        } else { setOrder(latest); }
+        setError('');
+        if (latest.ordersConfrim === 0 || latest.ordersRemittance) {
+          const rows = await fetchCatalog();
+          if (active && !busyRef.current) setProducts(rows);
         }
-      } catch (error) {
-        // 기존 V2 서버에서 조회 API가 없더라도 기존 결제 버튼은 유지합니다.
-        if (active) setError(error.message);
-      } finally {
-        isPolling = false;
-      }
+      } catch (error) { if (active) setError(error.message); } finally { polling = false; }
     }
-    const timer = window.setInterval(syncOrder, 3000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [orderId, isBusy, setOrder, setProducts, setError]);
-
-  const selectedProducts = (products ?? []).filter(product => quantities[product.id] > 0);
-  const total = selectedProducts.reduce((sum, product) => sum + product.price * quantities[product.id], 0);
-
-  function changeQuantity(productId, quantity) {
-    setQuantities(previous => ({ ...previous, [productId]: quantity }));
-  }
-
-  // 주문 생성, 결제 변경, 완료, 취소의 공통 요청 처리입니다.
-  async function runRequest(action) {
-    if (isBusy) return;
-    setIsBusy(true);
-    setError('');
-    try {
-      await action();
-    } catch (error) {
-      setError(error.message);
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
-  function createOrder() {
-    const items = selectedProducts.map(product => ({ id: product.id, quantity: quantities[product.id] }));
-    return runRequest(async () => {
-      setOrder(await api.order(items));
+    const timer = setInterval(sync, 3000);
+    return () => { active = false; clearInterval(timer); };
+  }, [ordersNumber, busy, setOrder, setCompleted, setProducts, setError]);
+  const editing = orderState === ORDERS_CONFRIM.EDITING;
+  const waiting = orderState === ORDERS_CONFRIM.REQUESTED;
+  // 예약 수량은 자기 주문을 수정할 때만 가용 수량에 더합니다.
+  const editable = order ? getEditableProducts(products ?? [], order) : (products ?? []);
+  const groups = groupProducts(editable);
+  const selected = editable.filter(item => quantities[item.productItemNumber] > 0);
+  const total = waiting ? order.ordersCost : selected.reduce((sum, item) => sum + item.productItemCost * quantities[item.productItemNumber], 0);
+  function changeQuantity(item, count) {
+    if (busyRef.current || waiting) return;
+    setQuantities(previous => {
+      const old = previous[item.productItemNumber] ?? 0;
+      const limit = Math.min(getProductItemLimit(item), old + getRemainingProductLimit(item, editable, previous));
+      return { ...previous, [item.productItemNumber]: Math.max(0, Math.min(limit, count)) };
     });
   }
-
-  function changePaymentMethod() {
-    const nextMethod = order.method === 'CASH' ? 'TRANSFER' : 'CASH';
-    return runRequest(async () => {
-      setOrder(await api.payment(order.id, nextMethod));
+  async function run(action) {
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true); setError('');
+    try { await action(); } catch (error) { setError(error.message); } finally { busyRef.current = false; setBusy(false); }
+  }
+  function clear() {
+    if (order && !window.confirm('미결제 거래 전체를 삭제하시겠습니까?')) return;
+    return run(async () => {
+      if (order) await api.deleteOrder(order.ordersNumber);
+      setOrder(null); setQuantities({}); setProducts(await fetchCatalog());
     });
   }
-
-  async function resetOrder() {
-    setOrder(null);
-    setQuantities({});
-    setProducts(await api.products());
-  }
-
-  function completeOrder() {
-    return runRequest(async () => {
-      await api.complete(order.id);
-      setIsComplete(true);
-      await resetOrder();
+  function submit() {
+    if (!selected.length || waiting) return;
+    if (selected.some(item => quantities[item.productItemNumber] > getProductItemLimit(item))) { setError('재고 또는 최대 구매 수량을 확인하세요.'); return; }
+    const contents = buildOrdersContents(selected, quantities);
+    return run(async () => {
+      if (editing) {
+        // 새 주문 생성 실패 시 이미 삭제된 번호를 다시 사용하지 않습니다.
+        const next = await replaceWholeOrder(order.ordersNumber, contents, {
+          deleteOrder: async number => { await api.deleteOrder(number); setOrder(null);
+            try { setProducts(await fetchCatalog()); } catch { /* 삭제 성공은 유지 */ } }, order: api.order,
+        });
+        readOrdersConfrim(next); setOrder(next);
+      } else { const next = await api.order(contents); readOrdersConfrim(next); setOrder(next); }
+      try { setProducts(await fetchCatalog()); } catch { /* 거래 응답은 유지합니다. */ }
     });
   }
-
-  function cancelOrder() {
-    if (!window.confirm('주문을 취소하시겠습니까?')) return;
-    return runRequest(async () => {
-      await api.cancel(order.id);
-      await resetOrder();
-    });
+  function returnToEdit() { return run(async () => { const next = await api.returnOrder(ordersNumber); readOrdersConfrim(next); setOrder(next); }); }
+  function changeMethod() { return run(async () => setOrder(await api.payment(ordersNumber, order.ordersPurchaseType === 'CASH' ? 'TRANSFER' : 'CASH'))); }
+  function complete() {
+    if (!window.confirm('실제 입금 또는 현금 수령을 확인하셨습니까?')) return;
+    return run(async () => { await api.complete(ordersNumber); setCompleted(true); setOrder(null); setQuantities({}); });
   }
-
-  if (isComplete) {
-    return (
-      <section className="panel narrow center">
-        <span className="success-mark">✓</span>
-        <h1>주문 완료</h1>
-        <p>결제 완료 처리되었습니다.</p>
-        <Notice error={error} />
-        <button onClick={() => setIsComplete(false)}>새 주문</button>
-      </section>
-    );
-  }
-
-  if (order) {
-    return <Payment order={order} isBusy={isBusy} error={error} onChangeMethod={changePaymentMethod} onComplete={completeOrder} onCancel={cancelOrder} />;
-  }
-
-  return (
-    <>
-      <h1>주문하기</h1>
-      <p className="muted">상품과 수량을 선택하세요.</p>
-      <Notice error={error} />
-      <div className="order-layout">
-        <section className="cards">
-          {!products && !error && <p>불러오는 중…</p>}
-          {products?.map(product => (
-            <ProductCard key={product.id} product={product} quantity={quantities[product.id] ?? 0} disabled={isBusy} onChange={quantity => changeQuantity(product.id, quantity)} />
-          ))}
-        </section>
-        <aside className="panel summary">
-          <h2>주문 내역</h2>
-          {selectedProducts.map(product => <p key={product.id}>{product.name} × {quantities[product.id]}</p>)}
-          <div className="amount"><Money value={total} /></div>
-          <button disabled={selectedProducts.length === 0 || isBusy} onClick={createOrder}>주문 완료 · 결제하기</button>
-        </aside>
-      </div>
-    </>
-  );
+  if (completed) return <section className="transaction-message"><h1>결제 완료</h1><p>계산관리로 돌아가려면 위측의 버튼을 눌러주세요.</p><button className="text-button" onClick={() => { setCompleted(false); void fetchCatalog().then(setProducts).catch(error => setError(error.message)); }}>새 계산 시작</button></section>;
+  if (orderState === ORDERS_CONFRIM.CONFIRMED) return <section className="transaction-message"><h1>결제 진행 중</h1><p>{order.ordersPurchaseType === 'CASH' ? '현금 수령' : '계좌 입금'} 확인 후 ‘결제 완료’ 버튼을 눌러주세요</p><Notice error={error}/><div className="transaction-actions"><button className="warning-button" disabled={busy} onClick={returnToEdit}>돌아가기</button><button disabled={busy} onClick={complete}>결제 완료</button></div><button className="text-button" disabled={busy} onClick={changeMethod}>{order.ordersPurchaseType === 'CASH' ? '계좌이체로 변경' : '현금 결제로 변경'}</button></section>;
+  return <><Notice error={error}/>{!products && !error && <p>불러오는 중…</p>}{editing && <p role="status" className="danger-text">수정 요청 · 기존 거래번호 {ordersNumber}</p>}<OrderPicker groups={groups} products={editable} selectedNumber={selectedNumber} setSelectedNumber={setSelectedNumber} quantities={quantities} selected={selected} changeQuantity={changeQuantity} total={total} order={order} waiting={waiting} busy={busy} clear={clear} submit={submit} /></>;
 }

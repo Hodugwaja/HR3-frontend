@@ -3,7 +3,7 @@ import {
   COUNT_DURATION_MS, DEFAULT_PORTRAIT, portraitUrl, NUMBER_INTRO_MS,
   ROSTER_INTRO_MS, ROSTER_TRAVEL_MS, ROSTER_EXIT_MS,
 } from './config';
-import { getRosterThemeStyle } from './rosterTheme';
+import { getMemberColors, getRosterThemeStyle } from './rosterTheme';
 import { getFlightSettings } from './flightSettings';
 import LightTrailBackground from './LightTrailBackground';
 import './roster.css';
@@ -29,7 +29,7 @@ function CountUp({ target }) {
 }
 
 function Portrait({ member }) {
-  const [source, setSource] = useState(portraitUrl(member.image));
+  const [source, setSource] = useState(portraitUrl(member.staffProfileImage && !member.staffProfileImage.includes('/') ? `profile/9_16/${member.staffProfileImage}` : member.staffProfileImage));
   function handleError() {
     if (source !== DEFAULT_PORTRAIT) setSource(DEFAULT_PORTRAIT);
   }
@@ -37,7 +37,7 @@ function Portrait({ member }) {
     <img
       className="roster-portrait"
       src={source}
-      alt={`${member.name} 소개 이미지`}
+      alt={`${member.staffName} 소개 이미지`}
       onError={handleError}
     />
   );
@@ -47,7 +47,7 @@ function Portrait({ member }) {
 export function RosterFrame({ member, phase }) {
   const flight = getFlightSettings(member.flight);
   const style = {
-    ...getRosterThemeStyle(member.colors),
+    ...getRosterThemeStyle(getMemberColors(member)),
     '--number-intro': `${NUMBER_INTRO_MS}ms`,
     '--roster-intro': `${ROSTER_INTRO_MS}ms`,
     '--roster-travel': `${ROSTER_TRAVEL_MS}ms`,
@@ -59,14 +59,14 @@ export function RosterFrame({ member, phase }) {
     <article
       className="roster-card"
       data-flight-direction={flight.direction}
-      aria-label={`${member.name} 참가자 소개`}
+      aria-label={`${member.staffName} 참가자 소개`}
       style={style}
     >
       {/* 첫 장면: 큰 기수가 카운트업하고 빛나면서 사라집니다. */}
       {phase === ROSTER_PHASE.NUMBER && (
-        <div className="number-intro" aria-label={`${member.number ?? 916}기`}>
+        <div className="number-intro" aria-label={`${member.staffBaseNumber ?? 916}기`}>
           <div className="number-intro-ink">
-            <CountUp target={member.number ?? 916} />
+            <CountUp target={member.staffBaseNumber ?? 916} />
             <span className="number-unit">기</span>
           </div>
         </div>
@@ -80,13 +80,13 @@ export function RosterFrame({ member, phase }) {
             flight={flight}
           />
           <div className="roster-surname">
-            <span className="roster-number">{member.number ?? 916}기</span>
-            <strong className="roster-name-ink">{member.surname || 'Sung'}</strong>
+            <span className="roster-number">{member.staffBaseNumber ?? 916}기</span>
+            <strong className="roster-name-ink">{member.staffLastName || ''}</strong>
           </div>
           <Portrait member={member} />
           <div className="roster-given-name">
-            <span className="roster-name-ink">{member.name}</span>
-            <strong className="roster-name-ink">{member.givenName || 'NAME'}</strong>
+            {member.staffFirstName && <span className="roster-name-ink">{member.staffName}</span>}
+            <strong className="roster-name-ink">{member.staffFirstName || member.staffName}</strong>
           </div>
           <div className="roster-caption">{member.boothName || '부스명'}</div>
         </div>
@@ -122,7 +122,7 @@ export default function RosterDisplay() {
     <section className="roster-screen" aria-label="참가자 소개 전광판">
       {member ? (
         <RosterCard
-          key={`${member.id}-${cycle}`}
+          key={`${member.staffId}-${cycle}`}
           member={member}
           onComplete={advance}
         />

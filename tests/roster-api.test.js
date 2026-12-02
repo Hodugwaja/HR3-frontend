@@ -5,10 +5,12 @@ import { getFlightSettings } from '../src/pos/flightSettings.js';
 import { getRosterThemeStyle } from '../src/pos/rosterTheme.js';
 
 test('실제 fetch 경로와 색상 응답 전달', async () => {
-  const data = [{ id: 1, number: 916, colors: { lineCores: ['#FF0000'], numberFlash: '#ABCDEF', trails: ['#FF7700'] } }];
+  const data = [{ staffId: '916', staffBaseNumber: 916, colors: { lineCores: ['#FF0000'], numberFlash: '#ABCDEF', trails: ['#FF7700'] } }];
   const result = await fetchRoster({
     baseUrl: '/api',
     useMock: false,
+    profile: 'legacy',
+    authMode: 'cookie',
     fetcher: async (url, options) => {
       assert.equal(url, '/api/pos/roster');
       assert.equal(options.method, 'GET');

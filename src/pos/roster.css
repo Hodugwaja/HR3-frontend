@@ -228,3 +228,26 @@
   inset: 0;
   animation: roster-fade-out var(--roster-exit) ease-in var(--roster-travel) both;
 }
+
+/* 폰트 설정 페이지와 공통으로 사용하는 글꼴 변수 */
+.number-intro-ink {
+  font-family: var(--font-roster-number);
+}
+
+.roster-surname strong {
+  font-family: var(--font-roster-surname);
+}
+
+.roster-given-name strong {
+  font-family: var(--font-roster-given-name);
+}
+
+.roster-number,
+.roster-given-name span,
+.number-unit {
+  font-family: var(--font-roster-label);
+}
+
+.roster-caption {
+  font-family: var(--font-roster-booth);
+}

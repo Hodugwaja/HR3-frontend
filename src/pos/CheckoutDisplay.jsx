@@ -1,110 +1,26 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { posApi } from '../api/pos';
-import { PAYMENT_METHOD, POS_STAGE, nextPaymentMethod } from './config';
+import { ORDERS_CONFRIM } from '../domain/orderConfirmation.js';
 
-function formatMoney(value) {
-  return `${Number(value).toLocaleString('ko-KR')}원`;
+const formatMoney = value => Number(value).toLocaleString('ko-KR');
+function OrderSummary({ order, disabled, runAction }) {
+  const items = order.ordersContents.flatMap(content => content.ordersContentItems);
+  return <section className="customer-sheet customer-review">
+    <h1>거래 요약 ({order.ordersNumber})</h1>
+    <div className="customer-table-wrap"><table className="customer-table"><thead><tr><th>물품</th><th>단가</th><th>개수</th><th>총 금액</th></tr></thead><tbody>{items.map(item => <tr key={item.ordersContentItemNumber ?? item.productItemNumber}><th>{item.productName}({item.productItemName})</th><td>{formatMoney(item.productCost)}</td><td>{item.productCount}</td><td>{formatMoney(item.productCost * item.productCount)}</td></tr>)}</tbody></table></div>
+    <div className="customer-total">총 금액 <strong>{formatMoney(order.ordersCost)}</strong></div>
+    <div className="transaction-actions"><button className="warning-button" disabled={disabled} onClick={() => runAction(() => posApi.requestCorrection(order.ordersNumber))}>수정 필요</button><button disabled={disabled} onClick={() => runAction(() => posApi.confirmOrder(order.ordersNumber))}>확정</button></div>
+    <p className="danger-text customer-help">수정 필요 시 직원에게 말씀드리고 눌러주세요</p>
+  </section>;
 }
-
-function OrderSummary({ order }) {
-  return (
-    <section className="pos-panel pos-order-summary">
-      <p className="pos-kicker">ORDER SUMMARY</p>
-      <h2>계산대 현황</h2>
-      <p className="pos-order-id">주문번호 {order.number || order.id}</p>
-      <div className="pos-items">
-        {order.items.map((item, index) => (
-          <div className="pos-item" key={`${item.id}-${index}`}>
-            <div>
-              <strong>{item.name || `상품 ${item.id}`}</strong>
-              <span>수량 {item.quantity}개</span>
-            </div>
-            <strong>{formatMoney(item.price * item.quantity)}</strong>
-          </div>
-        ))}
-      </div>
-      <div className="pos-total">
-        <span>총 결제 금액</span>
-        <strong>{formatMoney(order.total)}</strong>
-      </div>
-    </section>
-  );
-}
-
 function TransferDetails({ order }) {
-  return (
-    <div className="pos-transfer-details">
-      {order.qrUrl ? (
-        <img className="pos-qr" src={order.qrUrl} alt="계좌 이체 결제 QR 코드" />
-      ) : (
-        <div className="pos-qr pos-qr-empty">결제 QR 미등록</div>
-      )}
-      {order.isDemo && <span className="pos-demo-label">테스트 QR · 실제 결제 불가</span>}
-      <div className="pos-bank-details">
-        <span>{order.bank || '은행 정보 미등록'}</span>
-        <strong>{order.account || '계좌 정보 미등록'}</strong>
-        {order.accountHolder && <span>예금주 {order.accountHolder}</span>}
-      </div>
-      <p>입금 확인 후 결제 완료 버튼을 눌러주세요.</p>
-    </div>
-  );
+  const [failed, setFailed] = useState(false);
+  const qr = order.paymentQrUrl;
+  // 경로만 받은 경우 계좌 이미지 폴더의 파일명으로 처리합니다.
+  const source = qr && !/[/\\:?#]/.test(qr) ? `/images/main/account/${encodeURIComponent(qr)}` : qr;
+  return <><div className="customer-qr-wrap">{source && !failed ? <img className="customer-qr" src={source} alt="계좌 이체 결제 QR 코드" onError={() => setFailed(true)} /> : <div className="customer-qr-placeholder">QR 미등록</div>}</div>{order.isDemo && <small>테스트 QR · 실제 결제 불가</small>}<strong>결제 금액 : {formatMoney(order.ordersCost)}원</strong><div className="customer-account"><span>{order.boothAccountBank} ({order.boothAccountDepositor})</span><b>{order.boothAccountNumber || '계좌 미등록'}</b></div><p>결제 완료 후 직원에게 보여주세요</p></>;
 }
-
-function PaymentPanel({ order, disabled, runAction }) {
-  const isCash = order.method === PAYMENT_METHOD.CASH;
-  function handleChangeMethod() {
-    return runAction(() => posApi.changePayment(order.id, nextPaymentMethod(order.method)));
-  }
-  function handleComplete() {
-    return runAction(() => posApi.completeOrder(order.id));
-  }
-  return (
-    <section className="pos-panel pos-payment-panel">
-      <p className="pos-kicker">PAYMENT / {isCash ? 'CASH' : 'TRANSFER'}</p>
-      <h2>{isCash ? '현금 결제' : '계좌 이체'}</h2>
-      {isCash ? (
-        <div className="pos-cash-details">
-          <div className="pos-cash-icon" aria-hidden="true">₩</div>
-          <strong>{formatMoney(order.total)}</strong>
-          <p>현금을 수령한 후 확인을 눌러주세요.</p>
-        </div>
-      ) : <TransferDetails order={order} />}
-      <div className="pos-actions">
-        <button className="pos-secondary" disabled={disabled} onClick={handleChangeMethod}>
-          {isCash ? '계좌 이체로 전환' : '현금 결제하기'}
-        </button>
-        <button className="pos-primary" disabled={disabled} onClick={handleComplete}>
-          {isCash ? '확인 · 현금 수령 완료' : '입금 확인 · 결제 완료'}
-        </button>
-      </div>
-    </section>
-  );
-}
-
 export default function CheckoutDisplay({ order, disabled, runAction }) {
-  function handleConfirm() {
-    return runAction(() => posApi.confirmOrder(order.id));
-  }
-  const isPayment = order.stage === POS_STAGE.PAYMENT;
-  return (
-    <section className="pos-checkout">
-      <div className="pos-checkout-heading">
-        <div><p className="pos-kicker">BOOTH DESK / 999</p><h1>계산대</h1></div>
-        <span className="pos-step">{isPayment ? '02 / 결제' : '01 / 주문 확인'}</span>
-      </div>
-      <div className="pos-checkout-grid">
-        <OrderSummary order={order} />
-        {isPayment ? (
-          <PaymentPanel order={order} disabled={disabled} runAction={runAction} />
-        ) : (
-          <section className="pos-panel pos-review-panel">
-            <p className="pos-kicker">READY TO CHECKOUT</p>
-            <h2>주문을 확인해주세요</h2>
-            <p>상품과 금액을 확인한 후 결제를 진행합니다.</p>
-            <button className="pos-primary" disabled={disabled} onClick={handleConfirm}>확인 · 결제 진행</button>
-          </section>
-        )}
-      </div>
-    </section>
-  );
+  if (order.ordersConfrim !== ORDERS_CONFRIM.CONFIRMED) return <div className="customer-background"><OrderSummary order={order} disabled={disabled} runAction={runAction}/></div>;
+  return <div className="customer-background"><section className="customer-sheet customer-payment"><h1>결제 ({order.ordersNumber})</h1><div className="customer-payment-center">{order.ordersPurchaseType === 'CASH' ? <><h2>현금 결제</h2><strong>{formatMoney(order.ordersCost)}원</strong><p>직원에게 현금을 전달해주세요.</p></> : <TransferDetails key={order.paymentQrUrl} order={order}/>}</div></section></div>;
 }

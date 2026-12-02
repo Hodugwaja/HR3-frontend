@@ -55,3 +55,21 @@ export function getRosterThemeStyle(colors) {
 
   return style;
 }
+
+// DB의 CHAR(6) HEX 값은 # 없이 저장되므로 CSS용으로 변환합니다.
+export function normalizeStaffColor(value) {
+  return typeof value === 'string' && /^#?[0-9a-f]{6}$/i.test(value)
+    ? `#${value.replace(/^#/, '')}`
+    : undefined;
+}
+
+// DB 색상이 우선입니다. DB에 없는 연출 세부 설정만 colors로 받습니다.
+export function getMemberColors(member) {
+  const personal = normalizeStaffColor(member.staffPersonalColor);
+  const secondary = normalizeStaffColor(member.staffSecondaryColor);
+  return {
+    ...member.colors,
+    ...(personal ? { text: personal, surname: personal, number: personal, label: personal } : {}),
+    ...(secondary ? { givenName: secondary, line: secondary, footer: secondary } : {}),
+  };
+}
