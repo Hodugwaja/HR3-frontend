@@ -32,7 +32,7 @@ export default function FontSettings({ preferences }) {
             <span className="font-preview-label">916기 · 성 이름</span>
             <strong className="font-preview-surname">Sung</strong>
             <strong className="font-preview-given">NAME</strong>
-            <span className="font-preview-booth">부스명</span>
+            <span className="font-preview-booth">휴머의 릴레이창작단</span>
           </div>
         </div>
       </div>
