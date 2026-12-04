@@ -29,7 +29,7 @@ function CountUp({ target }) {
 }
 
 function Portrait({ member }) {
-  const [source, setSource] = useState(portraitUrl(member.staffProfileImage && !member.staffProfileImage.includes('/') ? `profile/9_16/${member.staffProfileImage}` : member.staffProfileImage));
+  const [source, setSource] = useState(portraitUrl(member.staffProfileImage && !member.staffProfileImage.includes('/') ? `profile/1_1/${member.staffProfileImage}` : member.staffProfileImage));
   function handleError() {
     if (source !== DEFAULT_PORTRAIT) setSource(DEFAULT_PORTRAIT);
   }

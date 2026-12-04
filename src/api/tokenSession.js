@@ -9,6 +9,7 @@ function getStorage() {
 }
 
 export function normalizeAccount(account) {
+  console.log(account)
   if (typeof account?.staffId !== 'string' || !account.staffId ||
       !['USER', 'POS'].includes(account.staffAdminType)) {
     throw new Error('로그인 응답의 staffId / staffAdminType(USER, POS)을 확인하세요.');
@@ -22,6 +23,7 @@ export function parseBearerLogin(response) {
   const payload = response?.data ?? response;
   const token = payload?.accessToken ?? payload?.token;
   const account = normalizeAccount(payload?.account ?? payload?.user ?? payload);
+  console.log(token);
   if (typeof token !== 'string' || !token.trim() || /\s/.test(token)) {
     throw new Error('로그인 응답의 JWT token/accessToken 필드를 확인하세요.');
   }
