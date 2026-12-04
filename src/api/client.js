@@ -1,17 +1,17 @@
 import { mockRequest } from './mock.js';
-import { createBackendClient, readBackendResponse, BACKEND_PROFILE } from './backendClient.js';
+import { createBackendClient, readBackendResponse } from './backendClient.js';
 import { ORDERS_CONFRIM } from '../domain/orderConfirmation.js';
-import { resolveEndpoint } from './backendContract.js';
+import { createHr3Api } from './hr3Api.js';
 
 export const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || '/api/af3').replace(/\/+$/, '');
 export const USE_MOCK = import.meta.env?.VITE_USE_MOCK !== 'false';
 
-// Mock 계약은 기존과 동일합니다. 실제 서버 계약은 backendContract.js를 따릅니다.
+// Mock 내부 경로는 기존 테스트 호환용입니다. 실제 서버는 hr3Api.js에서 API 키로 호출합니다.
 const backend = createBackendClient({ baseUrl: API_BASE_URL });
 
 export async function request(path, method = 'GET', body) {
   if (USE_MOCK) return mockRequest(path, method, body);
-  return backend.request(path, method, body);
+  throw new Error('이전 경로 방식은 Mock 전용입니다. 실제 API는 callBackend 또는 api 함수를 사용하세요.');
 }
 
 // 아직 화면에 연결되지 않은 API를 명시적으로 호출할 때 사용합니다.
@@ -53,36 +53,23 @@ export function createApi(send = request) {
   };
 }
 
-export const api = createApi();
+export const api = USE_MOCK ? createApi() : createHr3Api(backend.call);
 
-// 두 경로가 모두 설정되어 있는지 확인한 다음에만 삭제를 시작합니다.
-// 삭제 성공 후 삽입 실패 시 같은 주문번호로 다시 시도할 수 있습니다.
+// 과거 Mock 상세 교체 테스트 전용입니다. 실제 서버에서는 전체 주문을 재생성합니다.
 export async function replaceOrderContents(ordersNumber, ordersContents) {
-  if (!USE_MOCK) {
-    const params = { ordersNumber };
-    resolveEndpoint('deleteOrderContents', { params, profile: BACKEND_PROFILE });
-    resolveEndpoint('orderContent', { params, profile: BACKEND_PROFILE, body: { ordersContents, ordersConfrim: ORDERS_CONFRIM.REQUESTED } });
-  }
+  if (!USE_MOCK) throw new Error('상세만 교체하는 API는 새 명세에 없습니다.');
   await api.deleteOrderContents(ordersNumber);
   return api.insertOrderContents(ordersNumber, ordersContents);
 }
 
 // 옵션을 모두 갱신한 후 Product 헤더 재고 반영 API를 한 번 호출합니다.
 export async function saveProductStock(productNumber, items) {
-  if (!USE_MOCK) {
-    for (const item of items) resolveEndpoint('stock', { params: { productItemNumber: item.productItemNumber }, profile: BACKEND_PROFILE });
-    resolveEndpoint('applyStock', { profile: BACKEND_PROFILE });
-  }
   for (const { productItemNumber, ...values } of items) await api.updateProductItem(productItemNumber, values);
   return api.applyStock(productNumber);
 }
 
 // V7에서는 이전 미결제 주문 전체 삭제 후 새 헤더/상세를 생성합니다.
 export async function replaceWholeOrder(ordersNumber, contents, actions = api) {
-  if (!USE_MOCK) {
-    resolveEndpoint('deleteOrder', { params: { ordersNumber }, profile: BACKEND_PROFILE });
-    resolveEndpoint('order', { profile: BACKEND_PROFILE });
-  }
   if (ordersNumber != null) await actions.deleteOrder(ordersNumber);
   return actions.order(contents);
 }

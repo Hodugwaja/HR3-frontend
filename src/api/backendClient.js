@@ -1,8 +1,6 @@
-import { resolveEndpoint, findLegacyEndpoint, UnconfiguredEndpointError } from './backendContract.js';
+import { resolveEndpoint } from './backendContract.js';
 import { parseBearerLogin, readTokenSession, writeTokenSession, clearTokenSession, normalizeAccount } from './tokenSession.js';
 
-const configuredProfile = import.meta.env?.VITE_BACKEND_PROFILE;
-export const BACKEND_PROFILE = ['legacy', 'proposed'].includes(configuredProfile) ? configuredProfile : 'hr3';
 export const AUTH_MODE = import.meta.env?.VITE_AUTH_MODE === 'cookie' ? 'cookie' : 'bearer';
 
 export class HttpError extends Error {
@@ -28,25 +26,12 @@ export async function readBackendResponse(response) {
   return data;
 }
 
-export function createBackendClient({ baseUrl, profile = BACKEND_PROFILE, authMode = AUTH_MODE, fetcher = (...args) => fetch(...args) }) {
-  async function call(key, { params, body } = {}) {
+export function createBackendClient({ baseUrl, authMode = AUTH_MODE, fetcher = (...args) => fetch(...args) }) {
+  async function call(key, { query, body } = {}) {
     const session = authMode === 'bearer' ? readTokenSession() : null;
-    // JWT 세션/로그아웃 전용 API가 없는 동안 탭의 로그인 표시만 복원합니다.
-    // 서버 인증 성공을 뜻하지 않으며, 모든 보호 요청은 서버에서 검증해야 합니다.
+    // 로그인하지 않은 JWT 모드에서는 세션이 없습니다.
     if (authMode === 'bearer' && key === 'session' && !session) return null;
-    let route;
-    try {
-      route = resolveEndpoint(key, { params, body, profile });
-    } catch (error) {
-      if (authMode === 'bearer' && error instanceof UnconfiguredEndpointError) {
-        if (key === 'session') return session?.account ?? null;
-        if (key === 'logout') {
-          clearTokenSession();
-          return null;
-        }
-      }
-      throw error;
-    }
+    const route = resolveEndpoint(key, { query, body });
 
     const headers = { Accept: 'application/json' };
     if (route.body !== undefined) {
@@ -66,7 +51,8 @@ export function createBackendClient({ baseUrl, profile = BACKEND_PROFILE, authMo
         cache: 'no-store',
       });
       let data = await readBackendResponse(response);
-      if (route.mapResponse) data = route.mapResponse(data);
+      // 일부 서버는 data 객체로 응답을 감쌉니다. 로그인 원본은 토큰 처리에 전달합니다.
+      if (key !== 'login') data = data?.data ?? data;
       if (key === 'login') {
         if (authMode === 'bearer') {
           const nextSession = parseBearerLogin(data);
@@ -76,7 +62,7 @@ export function createBackendClient({ baseUrl, profile = BACKEND_PROFILE, authMo
         return normalizeAccount(data);
       }
       if (key === 'logout' && authMode === 'bearer') clearTokenSession();
-      if (key === 'session') return data === null ? null : normalizeAccount(data);
+      if (key === 'session') return data === null ? null : normalizeAccount(data.account ?? data.user ?? data);
       return data;
     } catch (error) {
       if (error.status === 401 && authMode === 'bearer' && key !== 'login') {
@@ -87,9 +73,5 @@ export function createBackendClient({ baseUrl, profile = BACKEND_PROFILE, authMo
     }
   }
 
-  function request(path, method = 'GET', body) {
-    const { key, params } = findLegacyEndpoint(path, method);
-    return call(key, { params, body });
-  }
-  return { call, request };
+  return { call };
 }

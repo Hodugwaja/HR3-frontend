@@ -6,12 +6,12 @@ export async function fetchRoster({
   baseUrl = API_BASE_URL,
   useMock = USE_MOCK,
   fetcher = (...args) => fetch(...args),
-  profile,
+  query,
   authMode,
 } = {}) {
   const members = useMock
     ? await request('/pos/roster')
-    : await createBackendClient({ baseUrl, fetcher, profile, authMode }).call('roster');
+    : await createBackendClient({ baseUrl, fetcher, authMode }).call('posMember', { query });
 
   if (!Array.isArray(members)) {
     throw new Error('참가자 명단 응답은 배열이어야 합니다.');

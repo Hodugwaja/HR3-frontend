@@ -1,82 +1,110 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBackendClient } from '../src/api/backendClient.js';
-import { BACKEND_ENDPOINTS, resolveEndpoint, findLegacyEndpoint, UnconfiguredEndpointError } from '../src/api/backendContract.js';
+import { BACKEND_ENDPOINTS, resolveEndpoint } from '../src/api/backendContract.js';
 import { clearTokenSession, readTokenSession } from '../src/api/tokenSession.js';
+import { createHr3Api, joinOrders } from '../src/api/hr3Api.js';
 
-function jsonResponse(data, status = 200) {
-  return { ok: status >= 200 && status < 300, status, json: async () => data };
-}
+const jsonResponse = (data, status = 200) => ({ status, ok: status >= 200 && status < 300, json: async () => data });
 
-test('JWT 로그인 요청, Bearer 헤더, 로컬 세션 복원 및 로그아웃', async () => {
+test('새 명세 25개 경로만 등록, GET body 금지, query 인코딩', () => {
+  assert.equal(Object.keys(BACKEND_ENDPOINTS).length, 25);
+  assert.equal(resolveEndpoint('productDetail', { query: { productNumber: 1 } }).path, '/product/readContent?productNumber=1');
+  assert.equal(resolveEndpoint('staffSNS', { query: { staffId: 'a/b' } }).path, '/staff/read/sns?staffId=a%2Fb');
+  assert.equal(resolveEndpoint('orderConfirm').path, '/order/confirm');
+  assert.throws(() => resolveEndpoint('orders', { body: {} }), /GET/);
+  assert.throws(() => resolveEndpoint('payment'), /등록되지 않은/);
+});
+
+test('로그인 JWT, 실제 세션과 로그아웃 호출', async () => {
   clearTokenSession();
   const calls = [];
   const account = { staffId: '999', staffAdminType: 'POS' };
-  const backend = createBackendClient({
-    baseUrl: 'http://localhost:1212/api/af3/', profile: 'hr3', authMode: 'bearer',
-    fetcher: async (url, options) => {
-      calls.push([url, options]);
-      return jsonResponse(url.endsWith('/auth/login') ? { token: 'test-token', account } : []);
-    },
-  });
+  const backend = createBackendClient({ baseUrl: 'http://localhost:1212/api/af3/', authMode: 'bearer', fetcher: async (url, options) => {
+    calls.push([url, options]);
+    return jsonResponse(url.endsWith('/auth/login') ? { token: 'test-token', account } : url.endsWith('/auth/session') ? account : []);
+  } });
   assert.equal(await backend.call('session'), null);
   assert.deepEqual(await backend.call('login', { body: { staffId: '999', staffPassword: '1234' } }), account);
-  assert.equal(calls[0][0], 'http://localhost:1212/api/af3/auth/login');
-  assert.equal(calls[0][1].credentials, 'omit');
-  assert.equal(calls[0][1].headers.Authorization, undefined);
-  assert.deepEqual(JSON.parse(calls[0][1].body), { staffId: '999', staffPassword: '1234' });
   assert.deepEqual(await backend.call('session'), account);
-  const original = BACKEND_ENDPOINTS.products;
-  try {
-    // 주입된 예시 경로이며 실제 HR3 경로로 확인된 값은 아닙니다.
-    BACKEND_ENDPOINTS.products = { ...original, path: '/test-inventory', method: 'GET' };
-    await backend.call('products');
-    assert.equal(calls[1][1].headers.Authorization, 'Bearer test-token');
-    assert.equal(calls[1][0], 'http://localhost:1212/api/af3/test-inventory');
-  } finally {
-    BACKEND_ENDPOINTS.products = original;
-  }
+  await backend.call('product');
   await backend.call('logout');
+  assert.deepEqual(calls.map(([url]) => url.split('/api/af3')[1]), ['/auth/login', '/auth/session', '/product/read', '/auth/logout']);
+  assert.equal(calls[0][1].headers.Authorization, undefined);
+  assert.equal(calls[1][1].headers.Authorization, 'Bearer test-token');
+  assert.equal(calls[0][1].credentials, 'omit');
   assert.equal(readTokenSession(), null);
 });
 
-test('미확인 API는 fetch를 호출하지 않으며 기존 계약은 명시적으로 선택해야 함', async () => {
-  const backend = createBackendClient({ baseUrl: '/api', profile: 'hr3', fetcher: () => assert.fail('미확인 요청 전송 금지') });
-  await assert.rejects(backend.call('stock', { params: { productItemNumber: 4 }, body: { productItemLeft: 3 } }), UnconfiguredEndpointError);
-  assert.deepEqual(findLegacyEndpoint('/orders/check', 'GET'), { key: 'orderCheck', params: {} });
-  assert.deepEqual(findLegacyEndpoint('/participants/a%2Fb', 'PATCH'), { key: 'participant', params: { staffId: 'a/b' } });
-  assert.equal(resolveEndpoint('participant', { profile: 'legacy', params: { staffId: 'a/b' } }).path, '/participants/a%2Fb');
+test('실제 fetch 주소와 body/query 전달', async () => {
+  const calls = [];
+  const backend = createBackendClient({ baseUrl: '/api/af3', authMode: 'cookie', fetcher: async (url, options) => {
+    calls.push([url, options]); return jsonResponse({ data: [] });
+  } });
+  const api = createHr3Api(backend.call);
+  await api.productDetails(1);
+  await api.updateProductItem(4, { productItemLeft: 10 });
+  await api.confirmOrder(12, 2);
+  await api.complete(12);
+  await api.deleteOrder(12);
+  assert.deepEqual(calls.map(([url, o]) => [url, o.method, o.body && JSON.parse(o.body)]), [
+    ['/api/af3/product/readContent?productNumber=1', 'GET', undefined],
+    ['/api/af3/product/update', 'PATCH', { productItemLeft: 10, productItemNumber: 4 }],
+    ['/api/af3/order/confirm', 'PATCH', { ordersNumber: 12, ordersConfrim: 2 }],
+    ['/api/af3/order/remittance', 'PATCH', { ordersNumber: 12, ordersRemittance: 1 }],
+    ['/api/af3/order/delete?ordersNumber=12', 'DELETE', undefined],
+  ]);
 });
 
-test('실제 API 요청 및 응답 변환 지점 검증', async () => {
-  const original = BACKEND_ENDPOINTS.productDetails;
-  try {
-    BACKEND_ENDPOINTS.productDetails = {
-      ...original, path: '/test-detail', method: 'GET',
-      mapRequest: ({ params }) => ({ query: { productNumber: params.productNumber } }),
-      mapResponse: data => data.rows,
-    };
-    const backend = createBackendClient({ baseUrl: '/api', profile: 'hr3', authMode: 'bearer',
-      fetcher: async (url, options) => {
-        assert.equal(url, '/api/test-detail?productNumber=12');
-        assert.equal(options.body, undefined);
-        return jsonResponse({ rows: [{ productNumber: 12 }] });
-      },
-    });
-    assert.deepEqual(await backend.call('productDetails', { params: { productNumber: 12 } }), [{ productNumber: 12 }]);
-  } finally { BACKEND_ENDPOINTS.productDetails = original; }
+test('주문 생성 3단계, 모든 옵션 등록 이후 확정 요청', async () => {
+  const calls = [];
+  const header = { ordersNumber: 12, ordersConfrim: 1, ordersRemittance: 0, ordersCost: 16000 };
+  const content = { ordersNumber: 12, ordersContentNumber: 35, productNumber: 1 };
+  const item = { ...content, productItemNumber: 4, productCount: 2 };
+  const api = createHr3Api(async (key, options) => {
+    calls.push([key, options]);
+    return { orderCreate: { ordersNumber: 12 }, orderCreateContent: { insertId: 35 }, order: header, orderContent: [content], orderContentItem: [item] }[key];
+  });
+  const result = await api.order([{ productNumber: 1, ordersContentItems: [{ productItemNumber: 4, productCount: 2 }] }]);
+  assert.deepEqual(calls.map(([key]) => key), ['orderCreate', 'orderCreateContent', 'orderCreateContentItem', 'orderConfirm', 'order', 'orderContent', 'orderContentItem']);
+  assert.deepEqual(calls[0][1].body, { ordersConfrim: 0 });
+  assert.deepEqual(calls[2][1].body, item);
+  assert.deepEqual(calls[3][1].body, { ordersNumber: 12, ordersConfrim: 1 });
+  assert.equal(result.ordersContents[0].ordersContentItems[0].productCount, 2);
+  assert.equal(result.ordersRemittance, false);
 });
 
-test('JWT 누락 또는 401 오류를 성공으로 처리하지 않음', async () => {
+test('중간 생성 실패 후 확정 및 자동 재생성 금지', async () => {
+  const calls = [];
+  const api = createHr3Api(async key => {
+    calls.push(key);
+    if (key === 'orderCreate') return { ordersNumber: 12 };
+    if (key === 'orderCreateContent') throw new Error('실패');
+  });
+  await assert.rejects(api.order([{ productNumber: 1, ordersContentItems: [{ productItemNumber: 4, productCount: 2 }] }]), /거래번호 12/);
+  assert.deepEqual(calls, ['orderCreate', 'orderCreateContent']);
+});
+
+test('POS 숫자 상태와 단일 거래 조회, 완료 거래 제외', async () => {
+  const header = { ordersNumber: 12, ordersConfrim: 2, ordersRemittance: 0, ordersContents: [], ordersPurchaseType: 'TRANSFER', ordersCost: 100 };
+  let data = { mode: 1, ordersNumber: 12 };
+  const api = createHr3Api(async key => ({ posStatus: data, order: header, orders: [header] }[key]));
+  assert.equal((await api.getPosStatus()).order.ordersNumber, 12);
+  data = 1; assert.equal((await api.getPosStatus()).order.ordersNumber, 12);
+  header.ordersRemittance = 1; assert.equal((await api.getPosStatus()).mode, 0);
+  data = 0; assert.equal((await api.getPosStatus()).mode, 0);
+});
+
+test('JWT 누락 및 401 오류 처리', async () => {
   clearTokenSession();
   const account = { staffId: '916', staffAdminType: 'USER' };
-  const invalid = createBackendClient({ baseUrl: '/api', profile: 'hr3', authMode: 'bearer', fetcher: async () => jsonResponse(account) });
-  await assert.rejects(invalid.call('login'), /JWT/);
-  assert.equal(readTokenSession(), null);
-  let rejectRequest = false;
-  const backend = createBackendClient({ baseUrl: '/api', profile: 'legacy', authMode: 'bearer', fetcher: async () => rejectRequest ? jsonResponse({ message: '만료' }, 401) : jsonResponse({ accessToken: 'token', ...account }) });
+  let payload = account;
+  let status = 200;
+  const backend = createBackendClient({ baseUrl: '/api', authMode: 'bearer', fetcher: async () => jsonResponse(payload, status) });
+  await assert.rejects(backend.call('login'), /JWT/);
+  payload = { token: 'test-token', account };
   await backend.call('login');
-  rejectRequest = true;
-  await assert.rejects(backend.call('products'), /만료/);
+  status = 401; payload = { message: '만료' };
+  await assert.rejects(backend.call('product'), /만료/);
   assert.equal(readTokenSession(), null);
 });

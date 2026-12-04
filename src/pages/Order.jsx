@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { api, replaceWholeOrder, fetchCatalog } from '../api/client';
+import { api, replaceWholeOrder, fetchCatalog, USE_MOCK } from '../api/client';
 import { useLoad } from '../hooks/useLoad';
 import { Notice, Money } from '../components/common';
 import { ORDERS_CONFRIM, readOrdersConfrim, getOrderQuantities, getEditableProducts } from '../domain/orderConfirmation.js';
@@ -33,6 +33,7 @@ export default function Order({ order, setOrder, completed, setCompleted }) {
   const [selectedNumber, setSelectedNumber] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const [creationUncertain, setCreationUncertain] = useState(false);
   const orderState = order?.ordersConfrim;
   const ordersNumber = order?.ordersNumber;
   useEffect(() => { if (order) setQuantities(getOrderQuantities(order)); }, [ordersNumber, orderState]);
@@ -91,18 +92,23 @@ export default function Order({ order, setOrder, completed, setCompleted }) {
     });
   }
   function submit() {
-    if (!selected.length || waiting) return;
+    if (!selected.length || waiting || creationUncertain) return;
     if (selected.some(item => quantities[item.productItemNumber] > getProductItemLimit(item))) { setError('재고 또는 최대 구매 수량을 확인하세요.'); return; }
     const contents = buildOrdersContents(selected, quantities);
     return run(async () => {
-      if (editing) {
-        // 새 주문 생성 실패 시 이미 삭제된 번호를 다시 사용하지 않습니다.
-        const next = await replaceWholeOrder(order.ordersNumber, contents, {
-          deleteOrder: async number => { await api.deleteOrder(number); setOrder(null);
-            try { setProducts(await fetchCatalog()); } catch { /* 삭제 성공은 유지 */ } }, order: api.order,
-        });
-        readOrdersConfrim(next); setOrder(next);
-      } else { const next = await api.order(contents); readOrdersConfrim(next); setOrder(next); }
+      try {
+        if (editing) {
+          // 새 주문 생성 실패 시 이미 삭제된 번호를 다시 사용하지 않습니다.
+          const next = await replaceWholeOrder(order.ordersNumber, contents, {
+            deleteOrder: async number => { await api.deleteOrder(number); setOrder(null);
+              try { setProducts(await fetchCatalog()); } catch { /* 삭제 성공은 유지 */ } }, order: api.order,
+          });
+          readOrdersConfrim(next); setOrder(next);
+        } else { const next = await api.order(contents); readOrdersConfrim(next); setOrder(next); }
+      } catch (error) {
+        if (!USE_MOCK) setCreationUncertain(true);
+        throw error;
+      }
       try { setProducts(await fetchCatalog()); } catch { /* 거래 응답은 유지합니다. */ }
     });
   }
@@ -113,6 +119,6 @@ export default function Order({ order, setOrder, completed, setCompleted }) {
     return run(async () => { await api.complete(ordersNumber); setCompleted(true); setOrder(null); setQuantities({}); });
   }
   if (completed) return <section className="transaction-message"><h1>결제 완료</h1><p>계산관리로 돌아가려면 위측의 버튼을 눌러주세요.</p><button className="text-button" onClick={() => { setCompleted(false); void fetchCatalog().then(setProducts).catch(error => setError(error.message)); }}>새 계산 시작</button></section>;
-  if (orderState === ORDERS_CONFRIM.CONFIRMED) return <section className="transaction-message"><h1>결제 진행 중</h1><p>{order.ordersPurchaseType === 'CASH' ? '현금 수령' : '계좌 입금'} 확인 후 ‘결제 완료’ 버튼을 눌러주세요</p><Notice error={error}/><div className="transaction-actions"><button className="warning-button" disabled={busy} onClick={returnToEdit}>돌아가기</button><button disabled={busy} onClick={complete}>결제 완료</button></div><button className="text-button" disabled={busy} onClick={changeMethod}>{order.ordersPurchaseType === 'CASH' ? '계좌이체로 변경' : '현금 결제로 변경'}</button></section>;
-  return <><Notice error={error}/>{!products && !error && <p>불러오는 중…</p>}{editing && <p role="status" className="danger-text">수정 요청 · 기존 거래번호 {ordersNumber}</p>}<OrderPicker groups={groups} products={editable} selectedNumber={selectedNumber} setSelectedNumber={setSelectedNumber} quantities={quantities} selected={selected} changeQuantity={changeQuantity} total={total} order={order} waiting={waiting} busy={busy} clear={clear} submit={submit} /></>;
+  if (orderState === ORDERS_CONFRIM.CONFIRMED) return <section className="transaction-message"><h1>결제 진행 중</h1><p>{order.ordersPurchaseType === 'CASH' ? '현금 수령' : '계좌 입금'} 확인 후 ‘결제 완료’ 버튼을 눌러주세요</p><Notice error={error}/><div className="transaction-actions"><button className="warning-button" disabled={busy} onClick={returnToEdit}>돌아가기</button><button disabled={busy} onClick={complete}>결제 완료</button></div>{USE_MOCK && <button className="text-button" disabled={busy} onClick={changeMethod}>{order.ordersPurchaseType === 'CASH' ? '계좌이체로 변경' : '현금 결제로 변경'}</button>}</section>;
+  return <><Notice error={error}/>{creationUncertain && <p role="alert">중복 주문 방지를 위해 결제 요청을 잠갔습니다. 계산현황과 서버 내역을 확인하세요.</p>}{!products && !error && <p>불러오는 중…</p>}{editing && <p role="status" className="danger-text">수정 요청 · 기존 거래번호 {ordersNumber}</p>}<OrderPicker groups={groups} products={editable} selectedNumber={selectedNumber} setSelectedNumber={setSelectedNumber} quantities={quantities} selected={selected} changeQuantity={changeQuantity} total={total} order={order} waiting={waiting} busy={busy || creationUncertain} clear={clear} submit={submit} /></>;
 }

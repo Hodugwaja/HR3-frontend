@@ -1,4 +1,4 @@
-# 휴머의 릴레이 창작단3 — Frontend V7.0
+# 휴머의 릴레이 창작단3 — Frontend V7.1
 
 V6.5에서 프론트엔드만 개편했습니다. Node.js 백엔드 및 MySQL 변경은 포함하지 않습니다.
 
@@ -12,7 +12,7 @@ npm test
 
 Mock 기본값: GUEST는 재고/참가자 조회. 직원 `user / 1234`, POS `999 / 1234`. 같은 브라우저의 두 탭으로 직원/POS를 테스트합니다. 새 Mock 저장소를 사용합니다. 이전 Mock 내역은 자동 이관하지 않습니다. 브라우저 탭 간 동시 저장은 실제 DB 트랜잭션을 대신하지 않습니다.
 
-`.env.example`을 `.env`로 복사한 후 실제 API를 사용할 때 `VITE_USE_MOCK=false`를 설정합니다. `proposed`는 V7 프론트엔드 제안 경로, `hr3`는 실제로 등록한 경로만 호출합니다. `docs/API.md` 참고. 모든 경로는 `/api/af3`를 기본으로 합니다.
+`.env.example`을 `.env`로 복사한 후 실제 API를 사용할 때 `VITE_USE_MOCK=false`를 설정합니다. 이제 `VITE_BACKEND_PROFILE` 설정은 필요하지 않습니다. 실제 서버에는 새 명세의 25개 API만 호출합니다. `docs/API.md` 참고. 모든 경로는 `/api/af3`를 기본으로 합니다.
 
 ## 주요 수정 파일
 
@@ -24,8 +24,11 @@ Mock 기본값: GUEST는 재고/참가자 조회. 직원 `user / 1234`, POS `999
 - `src/pages/Order.jsx`: 3열 계산 관리, 수량 및 재고 제한, 거래 요청/수정/결제 완료
 - `src/pages/OrderHistory.jsx`: 계산현황 기본 조회
 - `src/pos/CheckoutDisplay.jsx` / `PosScreen.jsx`: 손님 확인, QR, 결제완료 장면
-- `src/pos/roster.css` / `light.css`: 기존 로스터 애니메이션 디자인 유지
-- `src/api/client.js` / `backendContract.js`: fetch API 계약과 순차 업데이트
+- `src/pos/roster.css` / `light.css`: 기존 로스터 애니메이션 + 은은한 밤하늘/구름 배경
+- `src/api/backendContract.js`: 실제 API 주소/메서드
+- `src/api/hr3Api.js`: query/body 및 주문 3단계 처리
+- `src/api/backendClient.js`: 공통 fetch 및 인증
+- `src/api/client.js`: 화면 API와 Mock 분기
 - `src/settings/fonts.css` / `fontSettings.js`: 나눔고딕 기본값, 기존 개별 폰트 설정
 - `docs/API.md`, `docs/DATABASE_FIELDS.md`: 연동 계약/DB 필드 정리
 

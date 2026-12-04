@@ -9,10 +9,9 @@ test('실제 fetch 경로와 색상 응답 전달', async () => {
   const result = await fetchRoster({
     baseUrl: '/api',
     useMock: false,
-    profile: 'legacy',
     authMode: 'cookie',
     fetcher: async (url, options) => {
-      assert.equal(url, '/api/pos/roster');
+      assert.equal(url, '/api/pos/member');
       assert.equal(options.method, 'GET');
       assert.equal(options.credentials, 'include');
       return { ok: true, status: 200, json: async () => data };

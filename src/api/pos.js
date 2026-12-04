@@ -1,4 +1,4 @@
-import { request } from './client.js';
+import { request, api, USE_MOCK } from './client.js';
 import { fetchRoster } from './rosterApi.js';
 
 import { ORDERS_CONFRIM } from '../domain/orderConfirmation.js';
@@ -16,4 +16,17 @@ export function createPosApi(send = request, getRoster = fetchRoster) {
   };
 }
 
-export const posApi = createPosApi();
+// 실제 POS도 동일한 주문 수정/조회 API를 사용합니다.
+export const posApi = USE_MOCK ? createPosApi() : {
+  getStatus: api.getPosStatus,
+  getOrderResult: api.orderDetails,
+  getRoster: fetchRoster,
+  async confirmOrder(ordersNumber) {
+    await api.confirmOrder(ordersNumber, ORDERS_CONFRIM.CONFIRMED);
+    return api.getPosStatus();
+  },
+  async requestCorrection(ordersNumber) {
+    await api.confirmOrder(ordersNumber, ORDERS_CONFRIM.EDITING);
+    return api.getPosStatus();
+  },
+};

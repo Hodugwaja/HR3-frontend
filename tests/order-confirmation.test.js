@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { api, createApi, replaceOrderContents } from '../src/api/client.js';
 import { posApi, createPosApi } from '../src/api/pos.js';
-import { resolveEndpoint, findLegacyEndpoint } from '../src/api/backendContract.js';
+import { resolveEndpoint } from '../src/api/backendContract.js';
 import { getOrderQuantities, getEditableProducts, readOrdersConfrim } from '../src/domain/orderConfirmation.js';
 import { validateStatus } from '../src/pos/config.js';
 
@@ -99,8 +99,6 @@ test('두 상세 API 경로, 거래 상태 필드, 새 로스터 영문명 및 �
   assert.deepEqual(testApi.insertOrderContents(4, contents(1)), ['/orders/4/contents', 'POST', { ordersContents: contents(1), ordersConfrim: 1 }]);
   assert.deepEqual(testPos.confirmOrder(4), ['/pos/orders/4/confirm', 'POST', { ordersConfrim: 2 }]);
   assert.deepEqual(testPos.requestCorrection(4), ['/pos/orders/4/confirm', 'POST', { ordersConfrim: 0 }]);
-  assert.equal(findLegacyEndpoint('/orders/4/contents', 'DELETE').key, 'deleteOrderContents');
-  assert.equal(resolveEndpoint('deleteOrderContents', { profile: 'legacy', params: { ordersNumber: 4 } }).path, '/orders/4/contents');
   assert.throws(() => resolveEndpoint('deleteOrderContents', { profile: 'hr3', params: { ordersNumber: 4 } }));
   assert.throws(() => readOrdersConfrim({ ordersConfrim: 3 }));
   resetStorage();
