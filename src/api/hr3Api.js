@@ -33,9 +33,11 @@ export function joinOrders(headers, contents, items) {
 }
 
 export function createHr3Api(call) {
-  const getOrdersHeader = () => call('orders');
+  const getOrders = () => call('orders');
   const getOrdersContent = () => call('ordersContent');
   const getOrdersContentItem = () => call('ordersContentItem');
+  
+  const getOrdersHeader = () => call('orders');
   const getOrderHeader = ordersNumber => call('order', { query: { ordersNumber } });
   const getOrderContent = ordersNumber => call('orderContent', { query: { ordersNumber } });
   const getOrderContentItem = ordersNumber => call('orderContentItem', { query: { ordersNumber } });

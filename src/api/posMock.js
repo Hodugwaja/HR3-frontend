@@ -11,7 +11,7 @@ const DEMO_ROSTER = [
     staffSecondaryColor: '9CA3CE',
     staffLastName: 'Sung',
     staffFirstName: 'NAME',
-    boothName: '부스명을 넣을 거예요',
+    boothName: '부스명',
     staffProfileImage: null,
     flight: { direction: 'UP', durationMs: 3000 },
     colors: {
