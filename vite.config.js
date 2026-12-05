@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 
 const proxy = {
     '/api': {
-        target: 'http://127.0.0.1:1212',
+        target: 'http://127.0.0.1:25505',
         changeOrigin: true
     }
 };
