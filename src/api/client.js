@@ -3,7 +3,7 @@ import { createBackendClient, readBackendResponse } from './backendClient.js';
 import { ORDERS_CONFRIM } from '../domain/orderConfirmation.js';
 import { createHr3Api } from './hr3Api.js';
 
-export const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || '/api/af3').replace(/\/+$/, '');
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 export const USE_MOCK = import.meta.env?.VITE_USE_MOCK !== 'false';
 
 // Mock 내부 경로는 기존 테스트 호환용입니다. 실제 서버는 hr3Api.js에서 API 키로 호출합니다.
