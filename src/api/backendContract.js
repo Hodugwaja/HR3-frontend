@@ -12,7 +12,7 @@ export const BACKEND_ENDPOINTS = Object.freeze({
   product: endpoint('GET', '/product/read', '재고현황 조회'),
   productDetail: endpoint('GET', '/product/readContent', '재고현황 상세 조회'),
   productUpdate: endpoint('PATCH', '/product/update', '재고현황 변경'),
-  productApply: endpoint('POST', '/product/apply', '재고내역 반영'),
+  productApply: endpoint('PATCH', '/product/apply', '재고내역 반영'),
   staff: endpoint('GET', '/staff/read', '참가자 현황 조회'),
   staffSNS: endpoint('GET', '/staff/read/sns', '참가자 SNS 조회'),
   staffUpdate: endpoint('PATCH', '/staff/update', '참가자 현황 변경'),
