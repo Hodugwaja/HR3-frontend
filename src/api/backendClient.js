@@ -23,8 +23,6 @@ export async function readBackendResponse(response) {
     const message = typeof data?.message === 'string' ? data.message : undefined;
     throw new HttpError(response.status, message);
   }
-
-  console.log(data);
   return data;
 }
 

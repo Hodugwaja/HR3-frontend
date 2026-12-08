@@ -3,7 +3,7 @@ import { api, replaceWholeOrder, fetchCatalog, USE_MOCK } from '../api/client';
 import { useLoad } from '../hooks/useLoad';
 import { Notice, Money } from '../components/common';
 import { ORDERS_CONFRIM, readOrdersConfrim, getOrderQuantities, getEditableProducts } from '../domain/orderConfirmation.js';
-import { buildOrdersContents, getProductItemLimit, getRemainingProductLimit } from '../domain/orders.js';
+import { buildOrdersContents, getProductItemLimit, getRemainingProductLimit, prepareOrderRegistration } from '../domain/orders.js';
 import { groupProducts } from '../domain/catalog.js';
 
 function OrderPicker({ groups, selectedNumber, setSelectedNumber, quantities, products, selected, changeQuantity, total, order, waiting, busy, clear, submit }) {
@@ -94,7 +94,12 @@ export default function Order({ order, setOrder, completed, setCompleted }) {
   function submit() {
     if (!selected.length || waiting || creationUncertain) return;
     if (selected.some(item => quantities[item.productItemNumber] > getProductItemLimit(item))) { setError('재고 또는 최대 구매 수량을 확인하세요.'); return; }
-    const contents = buildOrdersContents(selected, quantities);
+    const contents = buildOrdersContents(selected, quantities, { includeDetails: !USE_MOCK });
+    // 기존 주문을 삭제하기 전에 새 등록에 필요한 필드부터 검사합니다.
+    if (!USE_MOCK) {
+      try { prepareOrderRegistration(contents); }
+      catch (error) { setError(error.message); return; }
+    }
     return run(async () => {
       try {
         if (editing) {
