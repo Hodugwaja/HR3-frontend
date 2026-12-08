@@ -66,14 +66,14 @@ function ParticipantCard({ participant }) {
     api.participantSns(participant.staffId).then(rows => { if (active) setSns(rows.filter(row => row.snsShow !== false && row.snsShow !== 0).sort((a,b) => (a.snsNumber ?? 0) - (b.snsNumber ?? 0))); }).catch(() => { if (active) setSnsError(true); });
     return () => { active = false; };
   }, [participant.staffId]);
-  // abcsans는 일반 SNS 항목 대신 소개 문구에 연결합니다.
+  // mruxxgi는 일반 SNS 항목 대신 소개 문구에 연결합니다.
   // 유효한 외부 링크가 없으면 기존 SNS 항목으로 유지합니다.
   const descriptionSns = sns.find(row =>
-    String(socialLabel(row) ?? '').trim().toLowerCase() === 'abcsans' && socialUrl(row)
+    String(socialLabel(row) ?? '').trim().toLowerCase() === 'mruxxgi' && socialUrl(row)
   );
   const descriptionLink = descriptionSns ? socialUrl(descriptionSns) : null;
   const description = String(participant.staffDescription ?? '');
-  const visibleSns = sns.filter(row => row !== descriptionSns);
+  const visibleSns = sns.filter(row => row);
 
   const file = participant.staffProfileImage;
   const image = !imageError && file ? portraitUrl(file.includes('/') ? file : `profile/9_16/${file}`) : DEFAULT_PORTRAIT;
@@ -85,7 +85,7 @@ function ParticipantCard({ participant }) {
       <p className="participant-description" style={descriptionStyle}>
         {descriptionLink ? (
           <a href={descriptionLink} target="_blank" rel="noopener noreferrer" style={{ color: '#0048d9', textDecoration: 'underline' }}>
-            {description.trim() ? description : 'abcsans'}
+            {description.trim() ? description : 'mruxxgi'}
           </a>
         ) : description}
       </p>
