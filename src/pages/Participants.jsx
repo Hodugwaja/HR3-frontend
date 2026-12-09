@@ -93,7 +93,7 @@ function ParticipantCard({ participant }) {
       <div className="participant-detail"><b>현재위치</b><span>{limitText(participant.staffStatus) || '미등록'}</span></div>
       <div className="participant-socials" style={socialsStyle}>
         {visibleSns.map((row, i) => <SocialLink key={`${row.snsName ?? ''}-${i}`} sns={row} />)}
-        {snsError && <small style={socialItemStyle}>SNS 조회 불가</small>}
+        {snsError && <small style={socialItemStyle}>SNS 미공개</small>}
       </div>
     </div>
   </article>;

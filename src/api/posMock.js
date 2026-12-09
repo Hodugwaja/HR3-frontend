@@ -1,6 +1,6 @@
 // 개발용 POS API. 주문은 일반 USER가 생성하고 999가 확인/결제합니다.
 // 로스터는 전투기 대신 광선/유성 편대로 연출합니다.
-import { ORDERS_CONFRIM } from '../domain/orderConfirmation.js';
+import { ORDERS_CONFRIM, hasCompleteOrderDetails } from '../domain/orderConfirmation.js';
 
 const DEMO_ROSTER = [
   {
@@ -61,9 +61,9 @@ const DEMO_ROSTER = [
 ];
 
 function getOrderStatus(database) {
-  const order = database.orders.find(row => row.ordersStatus === 'PENDING' && !row.ordersRemittance &&
-    [ORDERS_CONFRIM.REQUESTED, ORDERS_CONFRIM.CONFIRMED].includes(row.ordersConfrim));
-  return order ? { mode: 1, order } : { mode: 0, order: null };
+  const order = database.orders.find(row => !row.ordersRemittance);
+  if (!order) return { mode: 0, order: null };
+  return hasCompleteOrderDetails(order) ? { mode: 1, order } : { mode: 1, order: null, pending: true };
 }
 
 export function handlePosRequest(database, account, path, method, body) {
@@ -82,23 +82,18 @@ export function handlePosRequest(database, account, path, method, body) {
   const ordersNumber = Number(decodeURIComponent(encodedNumber));
   const order = database.orders.find(row => row.ordersNumber === ordersNumber);
   if (!order) throw new Error('주문을 찾을 수 없습니다.');
-  // 완료 재요청은 추가 결제나 재고 변경 없이 최신 상태를 반환합니다.
-  if (action === 'complete' && method === 'POST' && order.ordersRemittance) return getOrderStatus(database);
   if (getOrderStatus(database).order?.ordersNumber !== ordersNumber || order.ordersStatus !== 'PENDING') {
     throw new Error('현재 처리 중인 주문이 아닙니다.');
   }
   if (action === 'confirm' && method === 'POST') {
     if (order.ordersConfrim !== ORDERS_CONFRIM.REQUESTED ||
-        ![ORDERS_CONFRIM.EDITING, ORDERS_CONFRIM.CONFIRMED].includes(body?.ordersConfrim)) {
-      throw new Error('확인 대기 중인 주문만 확정하거나 수정 요청할 수 있습니다.');
+        body?.ordersConfrim !== ORDERS_CONFRIM.CONFIRMED) {
+      throw new Error('확인 대기 중인 주문만 확정할 수 있습니다.');
     }
     order.ordersConfrim = body.ordersConfrim;
   } else if (action === 'payment' && method === 'PATCH' && order.ordersConfrim === ORDERS_CONFRIM.CONFIRMED) {
     if (!['TRANSFER', 'CASH'].includes(body?.ordersPurchaseType)) throw new Error('결제 방식 오류');
     order.ordersPurchaseType = body.ordersPurchaseType;
-  } else if (action === 'complete' && method === 'POST' && order.ordersConfrim === ORDERS_CONFRIM.CONFIRMED) {
-    order.ordersRemittance = true;
-    order.ordersStatus = 'COMPLETED';
   } else {
     throw new Error('결제 단계 또는 요청 방식을 확인하세요.');
   }

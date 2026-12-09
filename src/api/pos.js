@@ -10,9 +10,7 @@ export function createPosApi(send = request, getRoster = fetchRoster) {
     getOrderResult: (ordersNumber) => send(`/pos/orders/${ordersNumber}/result`),
     getRoster,
     confirmOrder: (ordersNumber) => send(`/pos/orders/${encodeURIComponent(ordersNumber)}/confirm`, 'POST', { ordersConfrim: ORDERS_CONFRIM.CONFIRMED }),
-    requestCorrection: (ordersNumber) => send(`/pos/orders/${encodeURIComponent(ordersNumber)}/confirm`, 'POST', { ordersConfrim: ORDERS_CONFRIM.EDITING }),
     changePayment: (ordersNumber, ordersPurchaseType) => send(`/pos/orders/${encodeURIComponent(ordersNumber)}/payment`, 'PATCH', { ordersPurchaseType }),
-    completeOrder: (ordersNumber) => send(`/pos/orders/${encodeURIComponent(ordersNumber)}/complete`, 'POST'),
   };
 }
 
@@ -23,10 +21,6 @@ export const posApi = USE_MOCK ? createPosApi() : {
   getRoster: fetchRoster,
   async confirmOrder(ordersNumber) {
     await api.confirmOrder(ordersNumber, ORDERS_CONFRIM.CONFIRMED);
-    return api.getPosStatus();
-  },
-  async requestCorrection(ordersNumber) {
-    await api.confirmOrder(ordersNumber, ORDERS_CONFRIM.EDITING);
     return api.getPosStatus();
   },
 };

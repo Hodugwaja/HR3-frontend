@@ -1,9 +1,8 @@
 import { mockRequest } from './mock.js';
 import { createBackendClient, readBackendResponse } from './backendClient.js';
-import { ORDERS_CONFRIM } from '../domain/orderConfirmation.js';
 import { createHr3Api } from './hr3Api.js';
 
-export const API_BASE_URL =`${window.location.protocol}//${window.location.hostname}:25505/api/af3`;
+export const API_BASE_URL = typeof window === 'undefined' ? '/api/af3' : `${window.location.protocol}//${window.location.hostname}:25505/api/af3`;
 export const USE_MOCK = import.meta.env?.VITE_USE_MOCK !== 'false';
 
 // Mock 내부 경로는 기존 테스트 호환용입니다. 실제 서버는 hr3Api.js에서 API 키로 호출합니다.
@@ -36,16 +35,15 @@ export function createApi(send = request) {
     updateStaffStatus: (staffId, staffStatus) => send(`/participants/${encodeURIComponent(staffId)}`, 'PATCH', { staffStatus }),
     orders: () => send('/orders'),
     deleteOrder: (ordersNumber) => send(`/orders/${ordersNumber}`, 'DELETE'),
-    returnOrder: (ordersNumber) => send(`/orders/${ordersNumber}/return`, 'POST', { ordersConfrim: 0 }),
     // 재고는 Product가 아닌 Product_Item 단위로 수정합니다.
     stock: (productItemNumber, productItemLeft) => send(`/products/${productItemNumber}`, 'PATCH', { productItemLeft }),
     staff: () => send('/staff'),
     participants: () => send('/participants'),
     // Event_Staff의 복합 PK: staffId + eventNumber
     participant: (staffId, { eventNumber, eventStaffStatus }) => send(`/participants/${encodeURIComponent(staffId)}`, 'PATCH', { eventNumber, eventStaffStatus }),
-    order: (ordersContents) => send('/orders', 'POST', { ordersContents, ordersConfrim: ORDERS_CONFRIM.REQUESTED }),
+    order: (ordersContents) => send('/orders', 'POST', { ordersContents }),
     deleteOrderContents: (ordersNumber) => send(`/orders/${ordersNumber}/contents`, 'DELETE'),
-    insertOrderContents: (ordersNumber, ordersContents) => send(`/orders/${ordersNumber}/contents`, 'POST', { ordersContents, ordersConfrim: ORDERS_CONFRIM.REQUESTED }),
+    insertOrderContents: (ordersNumber, ordersContents) => send(`/orders/${ordersNumber}/contents`, 'POST', { ordersContents }),
     orderDetails: (ordersNumber) => send(`/orders/${ordersNumber}`),
     payment: (ordersNumber, ordersPurchaseType) => send(`/orders/${ordersNumber}/payment`, 'PATCH', { ordersPurchaseType }),
     complete: (ordersNumber) => send(`/orders/${ordersNumber}/complete`, 'POST'),

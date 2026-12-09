@@ -1,4 +1,5 @@
-import { ORDERS_CONFRIM, normalizeOrder } from '../domain/orderConfirmation.js';
+import { ORDERS_CONFRIM, normalizeOrder, hasCompleteOrderDetails } from '../domain/orderConfirmation.js';
+import { isRecordNumber } from '../domain/orders.js';
 
 // POS 화면에서 사용하는 시간과 상태를 한 곳에서 관리합니다.
 export const POS_MODE = Object.freeze({ IDLE: 0, CHECKOUT: 1 });
@@ -34,14 +35,21 @@ export function nextPaymentMethod(ordersPurchaseType) {
 
 export function validateStatus(status) {
   if (status?.mode === POS_MODE.IDLE) return { mode: POS_MODE.IDLE, order: null };
+  if (status?.mode === POS_MODE.CHECKOUT && status.pending === true && status.order === null) return status;
   const order = normalizeOrder(status?.order);
-  if (status?.mode !== POS_MODE.CHECKOUT || !Number.isInteger(order?.ordersNumber) || order.ordersNumber < 1 ||
+  if (status?.mode !== POS_MODE.CHECKOUT || !isRecordNumber(order?.ordersNumber) ||
       ![ORDERS_CONFRIM.REQUESTED, ORDERS_CONFRIM.CONFIRMED].includes(order.ordersConfrim) ||
-      !Object.values(PAYMENT_METHOD).includes(order.ordersPurchaseType) ||
       typeof order.ordersRemittance !== 'boolean' || order.ordersRemittance ||
       !Array.isArray(order.ordersContents) || !Number.isFinite(order.ordersCost) ||
-      order.ordersContents.some(content => !Array.isArray(content.ordersContentItems))) {
+      !hasCompleteOrderDetails(order)) {
     throw new Error('서버의 POS 상태 응답 형식을 확인해주세요.');
   }
   return { ...status, order };
+}
+
+// public/image/account/<파일명>을 Vite의 공개 URL로 변환합니다.
+export function accountImageUrl(filename) {
+  if (typeof filename !== 'string' || !filename.trim() ||
+      /[/\\:%?#\x00-\x1f]/.test(filename) || ['.', '..'].includes(filename.trim())) return null;
+  return `${import.meta.env?.BASE_URL || '/'}image/account/${encodeURIComponent(filename.trim())}`;
 }

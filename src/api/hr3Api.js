@@ -1,4 +1,4 @@
-import { ORDERS_CONFRIM, normalizeOrder, readOrdersConfrim } from '../domain/orderConfirmation.js';
+import { ORDERS_CONFRIM, normalizeOrder, readOrdersConfrim, hasCompleteOrderDetails } from '../domain/orderConfirmation.js';
 import { isRecordNumber, prepareOrderRegistration } from '../domain/orders.js';
 
 // HR3-backend src/order/create.js, order.js 기준 (2026-12-08).
@@ -81,7 +81,8 @@ export function createHr3Api(call) {
   }
 
   function confirmOrder(ordersNumber, ordersConfrim) {
-    return call('orderConfirm', { body: { orderId: ordersNumber, confirmType: ordersConfrim } });
+    if (ordersConfrim !== ORDERS_CONFRIM.CONFIRMED) throw new Error('손님 확인 시 confirmType=1만 허용합니다.');
+    return call('orderConfirm', { body: { orderId: ordersNumber, confirmType: 1 } });
   }
 
   async function createOrder(ordersContents) {
@@ -120,14 +121,11 @@ export function createHr3Api(call) {
         }
       }
 
-      // 모든 INSERT가 성공한 이후에만 손님 확인 상태로 전환합니다.
-      stage = '결제 확인 요청';
-      await confirmOrder(ordersNumber, ORDERS_CONFRIM.REQUESTED);
+      // INSERT 기본값 0을 유지합니다. POS의 손님 OK만 /order/confirm을 호출합니다.
       stage = '주문 조회';
       const order = await orderDetails(ordersNumber);
-      if (![ORDERS_CONFRIM.REQUESTED, ORDERS_CONFRIM.CONFIRMED].includes(readOrdersConfrim(order))) {
-        throw new Error('서버의 결제 확인 상태가 아직 반영되지 않았습니다.');
-      }
+      readOrdersConfrim(order);
+      if (!hasCompleteOrderDetails(order)) throw new Error('등록한 주문의 상세 내역이 일치하지 않습니다.');
       return order;
     } catch (error) {
       // 서버에서 이미 INSERT했을 수 있으므로 자동 재시도/삭제하지 않습니다.
@@ -144,14 +142,44 @@ export function createHr3Api(call) {
     const mode = typeof data === 'number' ? data : data?.mode;
     if (mode === 0) return { mode: 0, order: null };
     if (mode !== 1) throw new Error('POS 상태 응답의 mode(0/1)를 확인하세요.');
-    const ordersNumber = data?.order?.ordersNumber ?? data?.ordersNumber;
-    // 상태 API가 1만 전달할 때는 전체 주문에서 확정 대기/결제 중 거래를 선택합니다.
-    const order = ordersNumber != null
-      ? Array.isArray(data?.order?.ordersContents) ? normalizeHeader(data.order) : await orderDetails(ordersNumber)
-      : (await orders()).filter(row => row.ordersRemittance === false && [1, 2].includes(row.ordersConfrim)).sort((a, b) => String(a.ordersNumber).localeCompare(String(b.ordersNumber), 'en', { numeric: true }))[0];
-    if (!order || order.ordersRemittance === true || order.ordersConfrim === 0) return { mode: 0, order: null };
-    // 새 명세에는 계좌 전용 API가 없으므로 주문/POS 응답의 계좌 정보만 사용합니다.
-    return { mode: 1, order: { ...data?.order, ...order } };
+    // mode=1은 미결제 주문 존재를 의미합니다. confirm=0도 표시 대상입니다.
+    const pending = { mode: 1, order: null, pending: true };
+    try {
+      let ordersNumber = data?.order?.ordersNumber ?? data?.ordersNumber;
+      if (ordersNumber == null) {
+        const headers = rows(await getOrdersHeader(), '전체 주문').map(normalizeHeader);
+        ordersNumber = headers.filter(row => row.ordersRemittance === false)
+          .sort((a, b) => String(a.ordersNumber).localeCompare(String(b.ordersNumber), 'en', { numeric: true }))[0]?.ordersNumber;
+      }
+      if (ordersNumber == null) return pending;
+      const order = Array.isArray(data?.order?.ordersContents)
+        ? normalizeHeader(data.order) : await orderDetails(ordersNumber);
+      if (order.ordersRemittance === true || !hasCompleteOrderDetails(order)) return pending;
+      readOrdersConfrim(order);
+      // 계좌 파일명은 주문 헤더(또는 POS 응답)에서 받은 값만 사용합니다.
+      return { mode: 1, order: { ...data?.order, ...order,
+        eventAccountImage: order.eventAccountImage ?? data?.order?.eventAccountImage ?? data?.eventAccountImage } };
+    } catch (error) {
+      // Orders만 먼저 등록된 시점에는 상세 GET이 404일 수 있습니다.
+      if (error.status === 404) return pending;
+      throw error;
+    }
+  }
+
+  // 결제 완료 후 서버에서 판매 재고를 갱신하고 상품 재고를 반영합니다.
+  // 실패 시 이미 처리된 단계가 있을 수 있으므로 자동 재시도하지 않습니다.
+  async function complete(ordersNumber) {
+    let stage = '결제 완료 처리';
+    try {
+      const result = await call('orderRemittance', { query: { orderId: ordersNumber } });
+      stage = '판매 재고 업데이트';
+      await call('orderInventory'); // query/body 없음
+      stage = '재고 반영';
+      await call('productApply'); // 전체 재고 반영 1회, query/body 없음
+      return result;
+    } catch (cause) {
+      throw new Error(`[${stage}] 거래번호 ${ordersNumber}: ${cause.message} · 중복 차감 방지를 위해 재호출 전 서버 상태를 확인하세요.`, { cause });
+    }
   }
 
   return {
@@ -171,8 +199,7 @@ export function createHr3Api(call) {
     getOrderHeader, getOrderContent, getOrderContentItem,
     order: createOrder,
     deleteOrder: ordersNumber => call('orderDelete', { query: { orderId: ordersNumber } }),
-    returnOrder: async ordersNumber => { await confirmOrder(ordersNumber, 0); return orderDetails(ordersNumber); },
-    complete: ordersNumber => call('orderRemittance', { query: { orderId: ordersNumber } }),
+    complete,
     confirmOrder, getPosStatus,
     getRoster: query => call('posMember', { query }),
   };

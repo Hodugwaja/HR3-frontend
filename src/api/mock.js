@@ -4,7 +4,7 @@ import { ORDERS_CONFRIM } from '../domain/orderConfirmation.js';
 import { getProductItemLimit } from '../domain/orders.js';
 
 // 개발 전용 Mock. 새 거래 상태가 없는 이전 저장소와 분리합니다.
-const STORAGE_KEY = 'booth-demo-v70';
+const STORAGE_KEY = 'booth-demo-confirm01';
 const SESSION_KEY = 'booth-session-v70';
 const EVENT_NUMBER = 1;
 const INITIAL_DATA = {
@@ -137,19 +137,18 @@ function buildOrderContents(database, ordersNumber, ordersContents) {
   return contents;
 }
 
-function createOrder(database, account, { ordersContents, ordersConfrim }) {
-  if (ordersConfrim !== ORDERS_CONFRIM.REQUESTED) throw new Error('거래 요청 상태를 확인하세요.');
+function createOrder(database, account, { ordersContents }) {
   const ordersNumber = database.nextOrdersNumber++;
   const contents = buildOrderContents(database, ordersNumber, ordersContents);
   const order = {
     ordersNumber, eventNumber: EVENT_NUMBER, eventName: '예시 행사',
     ordersCost: contents.reduce((sum, content) => sum + content.productCost, 0),
-    ordersConfrim, ordersRemittance: false, ordersDate: new Date().toISOString(), ordersPurchaseType: 'TRANSFER',
+    ordersConfrim: ORDERS_CONFRIM.REQUESTED, ordersRemittance: false, ordersDate: new Date().toISOString(), ordersPurchaseType: 'TRANSFER',
     ordersContents: contents,
     // 아래 필드는 현재 DB에 없는 운영용 확장값입니다.
     ownerStaffId: account.staffId, ordersStatus: 'PENDING',
     boothAccountBank: '예시 은행', boothAccountNumber: '000-0000-0000 (예시)', boothAccountDepositor: '예시 예금주',
-    paymentQrUrl: '/images/main/account/demo-payment-qr.png', isDemo: true,
+    eventAccountImage: 'demo-payment-qr.png', isDemo: true,
   };
   database.orders.push(order);
   return order;
@@ -167,7 +166,7 @@ function releaseReservedStock(database, order) {
 
 function editOrderContents(database, account, ordersNumber, method, body) {
   const order = database.orders.find(row => row.ordersNumber === Number(ordersNumber) && row.ownerStaffId === account.staffId);
-  if (!order || order.ordersStatus !== 'PENDING' || order.ordersRemittance || order.ordersConfrim !== ORDERS_CONFRIM.EDITING) {
+  if (!order || order.ordersStatus !== 'PENDING' || order.ordersRemittance || order.ordersConfrim !== ORDERS_CONFRIM.REQUESTED) {
     throw new Error('수정 요청을 받은 미결제 주문만 편집할 수 있습니다.');
   }
 
@@ -180,13 +179,12 @@ function editOrderContents(database, account, ordersNumber, method, body) {
   }
 
   if (method === 'POST') {
-    if (order.ordersContents.length || body?.ordersConfrim !== ORDERS_CONFRIM.REQUESTED) {
+    if (order.ordersContents.length) {
       throw new Error('기존 상세를 삭제하고 거래 요청 상태로 다시 등록하세요.');
     }
     const contents = buildOrderContents(database, order.ordersNumber, body.ordersContents);
     order.ordersContents = contents;
     order.ordersCost = contents.reduce((sum, content) => sum + content.productCost, 0);
-    order.ordersConfrim = ORDERS_CONFRIM.REQUESTED;
     return order;
   }
 
@@ -209,8 +207,9 @@ function updateOrder(database, account, ordersNumber, action, body) {
       order.ordersStatus = 'COMPLETED';
       break;
     case 'cancel':
-      order.ordersStatus = 'CANCELLED';
+      if (order.ordersConfrim !== ORDERS_CONFRIM.REQUESTED) throw new Error('확인 전 주문만 취소할 수 있습니다.');
       releaseReservedStock(database, order);
+      database.orders.splice(database.orders.indexOf(order), 1);
       break;
     default: throw new Error('잘못된 요청입니다.');
   }
@@ -263,11 +262,6 @@ export async function mockRequest(path, method = 'GET', body) {
     releaseReservedStock(database, database.orders[index]);
     database.orders.splice(index, 1);
     result = null;
-  }
-  else if (resource === 'orders' && key && action === 'return' && method === 'POST') {
-    const order = database.orders.find(row => row.ordersNumber === Number(key) && row.ownerStaffId === account.staffId && !row.ordersRemittance && row.ordersStatus === 'PENDING' && row.ordersConfrim === 2);
-    if (!order) throw new Error('확정된 미결제 주문만 되돌릴 수 있습니다.');
-    order.ordersConfrim = 0; result = order;
   }
   else if (route === 'POST /orders') result = createOrder(database, account, body);
   else if (resource === 'orders' && key && action === 'contents' && ['DELETE', 'POST'].includes(method)) result = editOrderContents(database, account, key, method, body);
