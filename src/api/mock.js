@@ -147,8 +147,8 @@ function createOrder(database, account, { ordersContents }) {
     ordersContents: contents,
     // 아래 필드는 현재 DB에 없는 운영용 확장값입니다.
     ownerStaffId: account.staffId, ordersStatus: 'PENDING',
-    boothAccountBank: '예시 은행', boothAccountNumber: '000-0000-0000 (예시)', boothAccountDepositor: '예시 예금주',
-    eventAccountImage: 'demo-payment-qr.png', isDemo: true,
+    boothAccountBank: '예시 은행', boothAccountNumber: '000-0000-0000 (예시)', boothAccountDepositer: '예시 예금주',
+    boothAccountImage: 'demo-payment-qr.png', isDemo: true,
   };
   database.orders.push(order);
   return order;

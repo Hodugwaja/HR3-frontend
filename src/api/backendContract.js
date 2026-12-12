@@ -1,4 +1,4 @@
-// 기존 API 표 + 결제 완료 후 재고 업데이트 API. 실제 네트워크 요청은 이 목록만 사용합니다.
+// 기존 API 표 + 재고 업데이트 및 POS 계좌 조회 API. 실제 네트워크 요청은 이 목록만 사용합니다.
 // GET은 브라우저 fetch에서 body를 사용할 수 없습니다.
 function endpoint(method, path, label) {
   return Object.freeze({ method, path, label });
@@ -30,6 +30,7 @@ export const BACKEND_ENDPOINTS = Object.freeze({
   orderInventory: endpoint('PATCH', '/order/inventory', '판매 재고 업데이트'),
   orderDelete: endpoint('DELETE', '/order/delete', '결제 내역 삭제'),
   posStatus: endpoint('GET', '/pos/status', '포스기 상태'),
+  posAccount: endpoint('GET', '/pos/account', 'POS 계좌 정보 조회'),
   posMember: endpoint('GET', '/pos/member', '로스터 명단 조회'),
 });
 

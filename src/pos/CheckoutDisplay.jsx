@@ -16,10 +16,36 @@ function OrderSummary({ order, disabled, runAction }) {
 }
 function TransferDetails({ order }) {
   const [failed, setFailed] = useState(false);
-  const source = accountImageUrl(order.eventAccountImage);
-  return <><div className="customer-qr-wrap">{source && !failed ? <img className="customer-qr" src={source} alt="계좌 이체 안내 이미지" onError={() => setFailed(true)} /> : <div className="customer-qr-placeholder">계좌 이미지를 불러올 수 없습니다. 직원에게 문의해주세요.</div>}</div>{order.isDemo && <small>테스트 QR · 실제 결제 불가</small>}<strong>결제 금액 : {formatMoney(order.ordersCost)}원</strong><p>{source && !failed ? '표시된 계좌로 결제한 후 직원에게 보여주세요.' : '직원에게 결제 방법을 확인해주세요.'}</p></>;
+  const source = accountImageUrl(order.boothAccountImage);
+  const bank = order.boothAccountBank?.trim?.() || '';
+  const depositer = order.boothAccountDepositer?.trim?.() || '';
+  // 계좌번호는 문자열로 유지하여 앞자리 0과 하이픈을 보존합니다.
+  const accountNumber = order.boothAccountNumber?.trim?.() || '';
+  const hasAccount = Boolean(bank && depositer && accountNumber);
+  const hasImage = Boolean(source && !failed);
+
+  return <>
+    <div className="customer-qr-wrap">
+      {hasImage ? (
+        <img className="customer-qr" src={source} alt="계좌 이체 안내 이미지" onError={() => setFailed(true)} />
+      ) : (
+        <div className="customer-qr-placeholder">계좌 이미지를 불러올 수 없습니다.</div>
+      )}
+    </div>
+    {order.isDemo && <small>테스트 QR · 실제 결제 불가</small>}
+    <strong>결제 금액 : {formatMoney(order.ordersCost)}원</strong>
+    {hasAccount ? (
+      <div className="customer-account">
+        <span>{bank}({depositer})</span>
+        <b>{accountNumber}</b>
+      </div>
+    ) : (
+      <p className="customer-account">계좌 정보가 누락되었습니다. 직원에게 문의해주세요.</p>
+    )}
+    <p>{order.isDemo ? '테스트용 결제 화면입니다.' : hasAccount ? '결제 완료 후 직원에게 보여주세요' : '직원에게 결제 방법을 확인해주세요.'}</p>
+  </>;
 }
 export default function CheckoutDisplay({ order, disabled, runAction }) {
   if (order.ordersConfrim !== ORDERS_CONFRIM.CONFIRMED) return <div className="customer-background"><OrderSummary order={order} disabled={disabled} runAction={runAction}/></div>;
-  return <div className="customer-background"><section className="customer-sheet customer-payment"><h1>결제 ({order.ordersNumber})</h1><div className="customer-payment-center">{order.isDemo && order.ordersPurchaseType === 'CASH' ? <><h2>현금 결제</h2><strong>{formatMoney(order.ordersCost)}원</strong><p>직원에게 현금을 전달해주세요.</p></> : <TransferDetails key={order.eventAccountImage} order={order}/>}</div></section></div>;
+  return <div className="customer-background"><section className="customer-sheet customer-payment"><h1>결제 ({order.ordersNumber})</h1><div className="customer-payment-center">{order.isDemo && order.ordersPurchaseType === 'CASH' ? <><h2>현금 결제</h2><strong>{formatMoney(order.ordersCost)}원</strong><p>직원에게 현금을 전달해주세요.</p></> : <TransferDetails key={order.boothAccountImage} order={order}/>}</div></section></div>;
 }

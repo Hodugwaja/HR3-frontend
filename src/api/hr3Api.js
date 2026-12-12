@@ -155,10 +155,30 @@ export function createHr3Api(call) {
       const order = Array.isArray(data?.order?.ordersContents)
         ? normalizeHeader(data.order) : await orderDetails(ordersNumber);
       if (order.ordersRemittance === true || !hasCompleteOrderDetails(order)) return pending;
-      readOrdersConfrim(order);
-      // 계좌 파일명은 주문 헤더(또는 POS 응답)에서 받은 값만 사용합니다.
-      return { mode: 1, order: { ...data?.order, ...order,
-        eventAccountImage: order.eventAccountImage ?? data?.order?.eventAccountImage ?? data?.eventAccountImage } };
+      const confirmed = readOrdersConfrim(order) === ORDERS_CONFRIM.CONFIRMED;
+      // 계좌 정보는 /pos/account만 사용합니다. 이전 주문/상태 응답의 계좌는 사용하지 않습니다.
+      const accountFields = ['boothAccountNumber', 'boothAccountBank', 'boothAccountDepositer', 'boothAccountImage'];
+      const account = Object.fromEntries(accountFields.map(field => [field, undefined]));
+      if (confirmed) {
+        try {
+          // 손님 OK 이후 결제 화면에서만 조회합니다. query/body 없음.
+          const details = single(await call('posAccount'), 'POS 계좌 정보');
+          for (const field of accountFields) {
+            if (typeof details[field] === 'string' && details[field].trim()) {
+              account[field] = details[field].trim();
+            }
+          }
+          // 은행/예금주/계좌번호가 없으면 QR도 표시하지 않습니다.
+          if (!account.boothAccountNumber || !account.boothAccountBank || !account.boothAccountDepositer) {
+            account.boothAccountImage = undefined;
+          }
+        } catch (error) {
+          // 계좌 조회 실패를 주문 상세 404로 오인하지 않습니다.
+          // 결제 화면에서 직원 문의를 안내하고 다음 상태 조회 때 다시 확인합니다.
+          if (error.status === 401 || error.status === 403) throw error;
+        }
+      }
+      return { mode: 1, order: { ...data?.order, ...order, ...account } };
     } catch (error) {
       // Orders만 먼저 등록된 시점에는 상세 GET이 404일 수 있습니다.
       if (error.status === 404) return pending;
